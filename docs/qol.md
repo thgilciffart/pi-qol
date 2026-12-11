@@ -8,7 +8,7 @@
 | --- | --- |
 | Threads | `threads`, `auto-name`, `ephemeral` |
 | Agent | `goal`, `continue`, `thinking`, `ask-questions` |
-| Display | `status-line`, `metrics` |
+| Display | `status-line`, `code-blocks`, `metrics` |
 | Tools | `export`, `plugins` |
 
 Disabling a feature removes its commands, tools, event handlers, and shortcuts on the next extension load. Saved conversations and feature-specific settings remain on disk. `/qol` itself cannot be disabled through this editor.

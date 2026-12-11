@@ -272,9 +272,9 @@ describe('/qol status and headless use', () => {
       await h.run('status');
       const note = h.session.notifications.at(-1)!;
       expect(note.type).toBe('info');
-      expect(note.message).toContain('pi-qol bundled features: 10 of 11 on');
+      expect(note.message).toContain('pi-qol bundled features: 11 of 12 on');
       expect(note.message).toContain('Threads: Thread management on, Automatic naming off, Ephemeral chats on');
-      expect(note.message).toContain('Display: Status line on, Response metrics on');
+      expect(note.message).toContain('Display: Status line on, Code blocks on, Response metrics on');
       expect(note.message).toContain(`Settings: ${h.configPath}`);
       expect(note.message).toContain('domain:<name>');
     } finally { await h.cleanup(); }
@@ -285,7 +285,7 @@ describe('/qol status and headless use', () => {
     try {
       await h.run();
       const note = h.session.notifications.at(-1)!;
-      expect(note.message).toContain('pi-qol bundled features: 11 of 11 on');
+      expect(note.message).toContain('pi-qol bundled features: 12 of 12 on');
       expect(note.message).toContain('needs the terminal UI');
     } finally { await h.cleanup(); }
   });
@@ -295,7 +295,7 @@ describe('/qol status and headless use', () => {
     try {
       await h.run('status');
       const note = h.session.notifications.at(-1)!;
-      expect(note.message).toContain('11 of 11 on');
+      expect(note.message).toContain('12 of 12 on');
       expect(note.message).toContain('Settings file problem:');
       expect(note.message).toContain('the file was not changed');
     } finally { await h.cleanup(); }
@@ -321,7 +321,7 @@ describe('/qol on, off, and reset', () => {
     const h = await harness();
     try {
       await h.run('off domain:display');
-      expect((await h.readConfig()).config).toEqual({ version: 1, features: { 'status-line': false, metrics: false } });
+      expect((await h.readConfig()).config).toEqual({ version: 1, features: { 'status-line': false, 'code-blocks': false, metrics: false } });
       expect(h.session.notifications.at(-1)!.message).toBe('Display domain off.');
       await h.run('on domain:display');
       expect((await h.readConfig()).config).toEqual(defaultQolConfig());

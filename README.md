@@ -10,6 +10,7 @@ pi-qol adds interactive questions, automatic thread names, persistent goals, met
 - [Work toward a persistent goal](#work-toward-a-goal) across turns, with an optional token budget.
 - [Toggle installed Pi extensions](#toggle-plugins) with a searchable `/plugins` picker.
 - [See response statistics](docs/reference.md#response-statistics) for input and output tokens, tokens per second, time to first token, and cost in USD.
+- Render fenced code blocks as framed blocks with a language label instead of raw ``` fences, with richer shell highlighting for commands, flags, variables, and pipes.
 - [Customise the status line](#customise-the-status-line) with colour and your choice of modules, including status text from other plugins.
 - [Continue interrupted work](#continue-interrupted-work) with `/continue` or Ctrl+Alt+C.
 - Cycle supported thinking levels with `Alt+,` and `Alt+.`.

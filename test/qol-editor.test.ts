@@ -49,7 +49,7 @@ describe('qol editor layout', () => {
     const text = h.text();
     expect(text).toContain('pi-qol');
     expect(text).toContain('Saved');
-    expect(text).toContain('Bundled features: 11 of 11 on');
+    expect(text).toContain('Bundled features: 12 of 12 on');
     for (const domain of DOMAINS) expect(text).toContain(domain.label);
     expect(text).toContain('[x] Thread management');
     expect(text).toContain('/open, /delete, /delete-threads pickers');
@@ -67,7 +67,7 @@ describe('qol editor layout', () => {
     const bar = h.editor.render(100).map(strip).find(line => line.includes('Threads'))!;
     expect(bar).toContain('Threads 2/3');
     expect(bar).toContain('Agent 4/4');
-    expect(h.text()).toContain('Bundled features: 10 of 11 on');
+    expect(h.text()).toContain('Bundled features: 11 of 12 on');
   });
 
   test('shows the load error warning when the stored file is malformed', () => {

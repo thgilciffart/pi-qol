@@ -82,6 +82,7 @@ Ctrl+T in the thread picker, Ctrl+F, and `/find` open this read-only viewer. Fro
 | Enter | Close the search box and keep the matches. |
 | `n`, `N` | Next or previous match. |
 | Tab, Shift+Tab, `]`, `[` | Next or previous user message. |
+| Enter | In Ctrl+F and `/find` only: close and scroll the chat to this spot. Fullscreen mode only. |
 | Up, Down | Scroll one row. |
 | Page Up, Page Down, Space | Scroll one page. |
 | Home, End | Go to the start or end. |

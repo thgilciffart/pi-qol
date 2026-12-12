@@ -444,3 +444,16 @@ test('Ctrl+F searches as you type, steps through hits, and Escape clears then cl
   view.handleInput('\x1b');
   expect(closed).toBe(true);
 });
+
+test('Enter reports the viewer position as a user message counted from the end', () => {
+  const spots: unknown[] = [];
+  let closed = false;
+  const view = new ThreadTranscript({ title: 'Chat', transcript: chat(4), theme, tui: regularTui(), cwd: '/', done() { closed = true; },
+    rows: () => 20, startAtEnd: true, onStay: spot => spots.push(spot) });
+  expect(plain(view.render(80))).toContain('Enter stay here');
+  view.handleInput('\x1b[Z'); view.handleInput('\x1b[Z');
+  view.render(80);
+  view.handleInput('\r');
+  expect(spots).toEqual([{ userFromEnd: 1, rowsBelow: 0 }]);
+  expect(closed).toBe(true);
+});

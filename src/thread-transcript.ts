@@ -210,7 +210,7 @@ export function transcriptFromEntries(entries: readonly unknown[], options: Tran
 }
 
 // Pi's fullscreen renderer has no public getter for its layout root.
-function layoutRoot(tui: TUI): Component | undefined {
+export function layoutRoot(tui: TUI): Component | undefined {
   if (typeof tuiApi.isViewportTUI !== 'function' || !tuiApi.isViewportTUI(tui) || typeof tui.setLayoutRoot !== 'function') return undefined;
   const root = (tui as unknown as { layoutRoot?: unknown }).layoutRoot;
   return root && typeof (root as Component).render === 'function' ? root as Component : undefined;
@@ -253,7 +253,12 @@ export interface ThreadTranscriptOptions {
   search?: string;
   heading?: string;
   description?: string;
+  /** Enter closes the viewer and reports where it was, so the caller can scroll Pi's chat there. */
+  onStay?: (spot: TranscriptSpot | undefined) => void;
 }
+
+/** A viewer position: the user message at or above the top, counted from the last one, and the rows below its start. */
+export interface TranscriptSpot { userFromEnd: number; rowsBelow: number }
 
 const MATCH_ON = '\x1b[7m', MATCH_OFF = '\x1b[27m';
 const OTHER_ON = '\x1b[4m', OTHER_OFF = '\x1b[24m';
@@ -357,6 +362,14 @@ export class ThreadTranscript implements Component, Focusable {
     return this.options.transcript.items.flatMap((item, index) => item.kind === 'user' && this.starts[index] !== undefined ? [this.starts[index]!] : []);
   }
 
+  /** Where the viewer is, or undefined above the first user message. */
+  spot(): TranscriptSpot | undefined {
+    const rows = this.userRows();
+    const top = Math.min(this.offset, this.maxOffset);
+    const index = rows.findLastIndex(row => row <= top);
+    return index < 0 ? undefined : { userFromEnd: rows.length - 1 - index, rowsBelow: top - rows[index]! };
+  }
+
   private stepUser(direction: 1 | -1): void {
     const rows = this.userRows();
     const top = Math.min(this.offset, this.maxOffset);
@@ -392,6 +405,7 @@ export class ThreadTranscript implements Component, Focusable {
       return;
     }
     if (matchesKey(data, 'escape') || matchesKey(data, 'ctrl+t') || data === 'q') { this.close(); return; }
+    if (this.options.onStay && matchesKey(data, 'enter')) { this.options.onStay(this.spot()); this.close(); return; }
     const page = Math.max(1, this.viewportHeight - 1);
     if (matchesKey(data, 'ctrl+f') || data === '/') this.startSearch();
     else if (data === 'n') this.stepMatch(1);
@@ -568,7 +582,8 @@ export class ThreadTranscript implements Component, Focusable {
         theme.fg('muted', truncateToWidth(' ↑↓ matches · Enter or Esc done', width))];
     }
     const search = this.query ? `n/N match ${count}` : 'Ctrl+F find';
-    return [theme.fg('muted', truncateToWidth(` ${this.screen ? 'Wheel/' : ''}↑↓ scroll · Tab/⇧Tab your messages · ${search} · `
+    const stay = this.options.onStay ? 'Enter stay here · ' : '';
+    return [theme.fg('muted', truncateToWidth(` ${this.screen ? 'Wheel/' : ''}↑↓ scroll · Tab/⇧Tab your messages · ${stay}${search} · `
       + `Ctrl+O ${this.expanded ? 'collapse' : 'expand'} tools · Esc ${this.query ? 'clear' : 'back'}`, width))];
   }
 

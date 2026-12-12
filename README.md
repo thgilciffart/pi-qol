@@ -163,16 +163,17 @@ Press Ctrl+F or run `/find [text]` to open the current branch in a full-screen, 
 | Key | Action |
 | --- | --- |
 | Type | Search. Lowercase text ignores case. |
-| Enter | Close the search box. |
+| Enter, while typing | Close the search box. |
 | Up, Down, Ctrl+N, Ctrl+P | Go to the next or previous match while you type. |
 | `n`, `N` | Go to the next or previous match. |
 | Ctrl+F, `/` | Search again. |
 | Tab, Shift+Tab, `]`, `[` | Go to your next or previous message. |
+| Enter | Close and scroll the chat to this spot. Fullscreen mode only. |
 | Up, Down, Page Up, Page Down, Home, End | Scroll. |
 | Ctrl+O | Expand or collapse tool output. |
 | Escape | Clear the search, then close. |
 
-The same keys work in the Ctrl+T viewer of `/open` and `/delete-threads`.
+The same keys, except Enter, work in the Ctrl+T viewer of `/open` and `/delete-threads`.
 
 Pi warns at startup that Ctrl+F is also the editor's cursor-right key. To stop the warning, add this to `~/.pi/agent/keybindings.json` and run `/reload`:
 

@@ -13,7 +13,7 @@ import { FEATURES, resolveTarget, targetChoices } from '../src/qol/features.ts';
 import { createCommandRegistry, wrapCommandRegistration } from '../src/qol/registry.ts';
 import { fakeTheme, strip } from './status-line/helpers.ts';
 
-const ALL_COMMANDS = ['better-export', 'ephemeral', 'delete', 'delete-threads', 'open', 'goal', 'auto-name', 'continue', 'statusline', 'metrics', 'plugins', 'qol', 'find', 'trim'];
+const ALL_COMMANDS = ['better-export', 'ephemeral', 'delete', 'delete-threads', 'open', 'goal', 'auto-name', 'continue', 'statusline', 'metrics', 'plugins', 'qol', 'find', 'trim', 'preview'];
 const ALL_TOOLS = ['get_goal', 'create_goal', 'update_goal', 'ask_user'];
 const ALL_SHORTCUTS = ['ctrl+f', 'ctrl+alt+c', 'alt+p', 'alt+,', 'alt+.'];
 
@@ -232,7 +232,7 @@ describe('selective registration at extension load', () => {
     const dir = await mkdtemp(join(tmpdir(), 'pi-qol-load-'));
     try {
       const configPath = join(dir, 'qol.json');
-      await saveQolConfig(configPath, { version: 1, features: { threads: false, goal: false, 'ask-questions': false, ephemeral: false, continue: false, thinking: false, metrics: false, navigator: false, trim: false } });
+      await saveQolConfig(configPath, { version: 1, features: { threads: false, goal: false, 'ask-questions': false, ephemeral: false, continue: false, thinking: false, metrics: false, navigator: false, trim: false, preview: false } });
       const host = mockPi();
       qol(host.pi, { configPath });
       expect([...host.commands.keys()].sort()).toEqual(['auto-name', 'better-export', 'plugins', 'qol', 'statusline']);
@@ -271,9 +271,9 @@ describe('/qol status and headless use', () => {
       await h.run('status');
       const note = h.session.notifications.at(-1)!;
       expect(note.type).toBe('info');
-      expect(note.message).toContain('pi-qol: 13 of 14 features on');
+      expect(note.message).toContain('pi-qol: 14 of 15 features on');
       expect(note.message).toContain('Threads: Thread pickers on, Auto-name off, Search on, Trim on, Ephemeral chats on');
-      expect(note.message).toContain('Display: Status line on, Code blocks on, Response metrics on');
+      expect(note.message).toContain('Display: File preview on, Status line on, Code blocks on, Response metrics on');
       expect(note.message).toContain(`Settings: ${h.configPath}`);
       expect(note.message).toContain('domain:<name>');
     } finally { await h.cleanup(); }
@@ -284,7 +284,7 @@ describe('/qol status and headless use', () => {
     try {
       await h.run();
       const note = h.session.notifications.at(-1)!;
-      expect(note.message).toContain('pi-qol: 14 of 14 features on');
+      expect(note.message).toContain('pi-qol: 15 of 15 features on');
       expect(note.message).toContain('needs the terminal UI');
     } finally { await h.cleanup(); }
   });
@@ -294,7 +294,7 @@ describe('/qol status and headless use', () => {
     try {
       await h.run('status');
       const note = h.session.notifications.at(-1)!;
-      expect(note.message).toContain('14 of 14 features on');
+      expect(note.message).toContain('15 of 15 features on');
       expect(note.message).toContain('Bad settings file:');
       expect(note.message).toContain('Showing defaults');
     } finally { await h.cleanup(); }
@@ -320,7 +320,7 @@ describe('/qol on, off, and reset', () => {
     const h = await harness();
     try {
       await h.run('off domain:display');
-      expect((await h.readConfig()).config).toEqual({ version: 1, features: { 'status-line': false, 'code-blocks': false, metrics: false } });
+      expect((await h.readConfig()).config).toEqual({ version: 1, features: { preview: false, 'status-line': false, 'code-blocks': false, metrics: false } });
       expect(h.session.notifications.at(-1)!.message).toBe('Display domain off.');
       await h.run('on domain:display');
       expect((await h.readConfig()).config).toEqual(defaultQolConfig());

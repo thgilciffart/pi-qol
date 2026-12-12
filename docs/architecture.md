@@ -12,6 +12,7 @@
 | Plugins | [`src/plugins/index.ts`](../src/plugins/index.ts) | `draft.ts` holds unsaved edits. `native-picker.ts` wraps Pi's resource picker. `compact-list.ts` draws the list. | `/plugins` |
 | Thread picker | [`src/threads.ts`](../src/threads.ts) | [`thread-picker.ts`](../src/thread-picker.ts) is the list. [`thread-transcript.ts`](../src/thread-transcript.ts) is the read-only viewer with search. [`threads/search.ts`](../src/threads/search.ts) picks searchable fields. | `/open`, `/delete`, `/delete-threads` |
 | Search | [`src/navigator.ts`](../src/navigator.ts) | Shows the current branch in the viewer from `thread-transcript.ts`. | `/find`, Ctrl+F |
+| File preview | [`src/preview.ts`](../src/preview.ts) | Wraps Pi's `openUrl` so file links open a pane, and splits the fullscreen layout with an `HStack`. Adds a prompt guideline asking for file links. | `/preview`, link clicks |
 | Trim | [`src/trim.ts`](../src/trim.ts) | `planTrim` and `applyTrim` work out what to cut. `trimSession` backs up and rewrites the session through Pi's private `SessionManager` fields. `setTreeKeyHook` wraps Pi's tree picker so Ctrl+D runs `/trim <id>`. | Ctrl+D in `/tree` |
 | Ephemeral chats | [`src/ephemeral.ts`](../src/ephemeral.ts) | Sets Pi's private session fields so history stays in memory. `saveSessionToDisk` writes it to a file for `/save`. | `/ephemeral`, `/save`, Alt+P |
 | Response statistics | [`src/metrics.ts`](../src/metrics.ts) | `metrics/config.ts` and `metrics/editor.ts` hold the layout settings. | `/metrics` |
@@ -52,6 +53,6 @@ Search stores nothing. Exports write files but do not change the session.
 
 `npm pack --dry-run` lists the package files: `index.ts`, `src/`, `docs/`, the README, and the license.
 
-Several features read private Pi fields or patch Pi classes: ephemeral chats, trim, the fullscreen viewer, and HTML export. After a Pi upgrade, run the tests for those features.
+Several features read private Pi fields or patch Pi classes: ephemeral chats, trim, file preview, the fullscreen viewer, and HTML export. After a Pi upgrade, run the tests for those features.
 
 Background threads are not implemented. See the [background thread assessment](background-threads.md).

@@ -26,6 +26,7 @@ export const FEATURES = [
   { id: 'continue', domain: 'agent', label: 'Continue', provides: '/continue, Ctrl+Alt+C' },
   { id: 'thinking', domain: 'agent', label: 'Thinking keys', provides: 'Alt+, and Alt+.' },
   { id: 'ask-questions', domain: 'agent', label: 'Ask questions', provides: 'ask_user tool' },
+  { id: 'preview', domain: 'display', label: 'File preview', provides: 'Click file links, /preview' },
   { id: 'status-line', domain: 'display', label: 'Status line', provides: '/statusline', settingsCommand: 'statusline' },
   { id: 'code-blocks', domain: 'display', label: 'Code blocks', provides: 'Framed code with line numbers' },
   { id: 'metrics', domain: 'display', label: 'Response metrics', provides: '/metrics', settingsCommand: 'metrics' },

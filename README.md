@@ -17,6 +17,7 @@ Extra commands and shortcuts for [Pi](https://pi.dev).
 - [`/ephemeral`](#start-an-ephemeral-chat) starts a chat that is not saved.
 - [Ctrl+F and `/find`](#search-the-session) search the current session.
 - [Ctrl+D in `/tree`](#trim-the-session) cuts part of the session tree.
+- [File preview](#preview-files) shows a file beside the chat.
 - [`/open`](#open-a-thread) switches to a saved thread.
 - [`/delete` and `/delete-threads`](#delete-threads) delete saved threads.
 - [`/better-export`](#export-a-chat) saves the chat as HTML.
@@ -196,6 +197,21 @@ If you cut a side branch, the tree has no branch there.
 If the cut includes where you are now, Pi moves you to the kept point first. If that point is your message, its text goes back into the editor.
 
 Before the cut, pi-qol copies the session file to a `pi-qol-trim` folder in the system temp folder and shows the path. Ephemeral chats have no file, so they get no copy.
+
+## Preview files
+
+In fullscreen mode, click a file link in the chat. The file opens on the right, with line numbers. The chat stays on the left.
+
+You can also run `/preview <path>`. Add `:42` to open at line 42. Run `/preview` with no path to close the pane.
+
+| Key | Effect |
+| --- | --- |
+| Up, Down, Page Up, Page Down, Home, End, wheel | Scroll. |
+| Escape, `q`, or click **← back** | Close. |
+| Tab | Go back to the chat. Click the pane to return. |
+| `c` | Copy the path. |
+
+pi-qol asks the model to write file paths as links, such as `[README.md](README.md)`. Web links still open in the browser. Links need a terminal that Pi detects as supporting them, such as kitty, Ghostty, WezTerm, or iTerm2.
 
 ## Open a thread
 

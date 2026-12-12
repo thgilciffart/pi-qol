@@ -8,7 +8,7 @@
 | --- | --- |
 | Threads | `threads`, `auto-name`, `navigator`, `trim`, `ephemeral` |
 | Agent | `goal`, `continue`, `thinking`, `ask-questions` |
-| Display | `status-line`, `code-blocks`, `metrics` |
+| Display | `preview`, `status-line`, `code-blocks`, `metrics` |
 | Tools | `export`, `plugins` |
 
 A disabled feature loses its commands, tools, and shortcuts at the next reload. Its saved settings stay on disk. `/qol` itself cannot be disabled.

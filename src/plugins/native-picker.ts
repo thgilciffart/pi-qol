@@ -13,7 +13,7 @@ interface NativeSelector extends Component, Focusable {
   getResourceList(): NativeResourceList;
 }
 
-// Pi 1.3 does not publicly export its resource picker. Keep that dependency here.
+// Pi 1.3 does not export its resource picker.
 type SelectorConstructor = new (
   paths: PluginPaths, settings: SettingsManager, cwd: string, agentDir: string,
   close: () => void, exit: () => void, render: () => void, height: number,
@@ -24,8 +24,7 @@ export async function pickPlugins(ctx: ExtensionCommandContext, paths: PluginPat
   agentDir: string, scope: PluginScope, changed = () => false): Promise<PickerResult> {
   const moduleUrl = pathToFileURL(join(getPackageDir(), 'dist/modes/interactive/components/config-selector.js')).href;
   const { ConfigSelectorComponent } = await import(moduleUrl) as { ConfigSelectorComponent: SelectorConstructor };
-  // Treat plain project paths as discovery entries, not explicit load overrides.
-  // Otherwise a configured file cycles to inherit by deleting its discovery path.
+  // Hide plain project paths so the picker treats them as discovery entries, not overrides.
   const pickerSettings = new Proxy(settings, {
     get(target, key) {
       if (key === 'getProjectSettings') return () => {
@@ -47,7 +46,6 @@ export async function pickPlugins(ctx: ExtensionCommandContext, paths: PluginPat
       const title = scope === 'project' ? 'Project plugins' : 'Global plugins';
       const path = scope === 'project' ? join(ctx.cwd, '.pi/settings.json') : join(agentDir, 'settings.json');
       const trusted = settings.isProjectTrusted();
-      // Tab only switches scope in trusted projects, so the scope toggle appears only then.
       const state = [trusted ? scopeState(theme, ['Global', 'Project'], scope === 'global' ? 0 : 1) : '',
         changed() ? theme.fg('warning', 'Unsaved changes') : ''];
       const hints: [string, string][] = [['space', 'toggle'], ['ctrl+s', 'save'], ['esc', 'cancel']];
@@ -59,12 +57,12 @@ export async function pickPlugins(ctx: ExtensionCommandContext, paths: PluginPat
         '', ...selector.getResourceList().render(width),
       ];
     };
-    // The CLI focuses the resource list itself. Custom dialogs focus their root.
+    // Custom dialogs focus their root, not the resource list.
     selector.handleInput = data => {
       if (closed) return;
       if (matchesKey(data, 'ctrl+s')) finish('save');
       else if (settings.isProjectTrusted() && keys.matches(data, 'tui.input.tab')) {
-        // Re-resolve from the draft so inherited choices reflect global edits.
+        // Reopen so inherited rows reflect global edits.
         finish(scope === 'global' ? 'project' : 'global');
       } else selector.getResourceList().handleInput?.(data);
     };

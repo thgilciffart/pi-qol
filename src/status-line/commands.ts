@@ -1,7 +1,6 @@
 import { completions } from '../shared.ts';
 import { COLOR_MODES, type ColorMode } from './config.ts';
 
-/** What `/statusline <args>` asks for. */
 export type StatusLineAction =
   | { kind: 'editor' }
   | { kind: 'reset' }
@@ -18,11 +17,10 @@ const COLOR_ALIASES: Record<string, ColorMode> = {
 
 function colorAction(word: string): StatusLineAction {
   const mode = COLOR_ALIASES[word];
-  if (!mode) throw new Error(`Unknown option "${word}". Use on, off, reset, status, or a colour mode: ${COLOR_MODES.join(', ')}.`);
+  if (!mode) throw new Error(`Unknown option "${word}". Use on, off, reset, status, ${COLOR_MODES.join(', ')}.`);
   return { kind: 'color', mode };
 }
 
-/** Parse command arguments. Throws a user-facing message for invalid input. */
 export function parseStatusLineArgs(args: string): StatusLineAction {
   const words = args.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const [first, second] = words;
@@ -41,7 +39,6 @@ export function parseStatusLineArgs(args: string): StatusLineAction {
   }
 }
 
-/** Completions for the whole argument text, including the mode after `color` or `colour`. */
 export function statusLineCompletions(prefix: string) {
   const text = prefix.trimStart().toLowerCase();
   const colorMode = /^(colou?r)\s+(\S*)$/.exec(text);

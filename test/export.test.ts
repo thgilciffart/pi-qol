@@ -101,11 +101,11 @@ test('command writes enhanced native HTML before asking to open and honors decli
       } },
     };
     await exportCommand({ getAllTools: () => [] } as any, '"with spaces.html"', ctx as any);
-    assert.deepEqual(prompts, ['Open exported HTML?']);
+    assert.deepEqual(prompts, ['Open export?']);
     assert.match(notifications[0], /Exported to/);
     const firstExport = await readFile(target, 'utf8');
     await exportCommand({ getAllTools: () => [] } as any, '"with spaces.html"', ctx as any);
-    assert.deepEqual(prompts, ['Open exported HTML?', 'Replace existing export?']);
+    assert.deepEqual(prompts, ['Open export?', 'Replace existing file?']);
     assert.equal(await readFile(target, 'utf8'), firstExport);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

@@ -86,7 +86,7 @@ export class MetricsEditor implements Component, Focusable {
     const theme = this.theme;
     const inner = Math.max(1, width - 2);
     const title = theme.bold(theme.fg('accent', 'Response metrics'));
-    const preview = this.preview(this.draft) || 'No stats enabled';
+    const preview = this.preview(this.draft) || 'No metrics enabled';
     const rows = [
       ...this.draft.items.map(item => ({ enabled: item.enabled, label: STAT_LABELS[item.id] })),
       { enabled: this.draft.separator.enabled, label: `Separator (${this.draft.separator.text})` },
@@ -102,10 +102,10 @@ export class MetricsEditor implements Component, Focusable {
     return [
       ...[title, theme.fg('dim', preview), ...lines].map(trim),
       ...(this.separatorInput
-        ? [...this.separatorInput.render(width), trim(this.separatorError ? theme.fg('warning', 'Enter a nonempty separator.') : 'Enter sets the text · Esc cancels the edit')]
+        ? [...this.separatorInput.render(width), trim(this.separatorError ? theme.fg('warning', 'Separator cannot be empty.') : 'Enter to set · Esc to cancel')]
         : [
-            trim(keyHints(theme, [['↑↓', 'select'], ['Space', 'toggle'], ['⇧↑↓ or [ ]', 'reorder']], inner)),
-            trim(keyHints(theme, [['e', 'separator text'], ['Enter', 'save'], ['Esc', 'cancel']], inner)),
+            trim(keyHints(theme, [['↑↓', 'select'], ['Space', 'toggle'], ['[ ]', 'move']], inner)),
+            trim(keyHints(theme, [['e', 'edit separator'], ['Enter', 'save'], ['Esc', 'cancel']], inner)),
           ]),
     ];
   }

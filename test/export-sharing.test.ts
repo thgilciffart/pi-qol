@@ -123,7 +123,7 @@ test('redaction cancellation leaves the destination unchanged and removes stagin
     assert.ok(!(await readdir(dir)).some(name => name.startsWith('.pi-better-export-')));
     assert.deepEqual(messages, []);
     ctx.ui.select = async (title, choices) => title === 'Where should the HTML export go?' ? choices[0] : 'Save export with 1 redaction';
-    ctx.ui.confirm = async (title?: string) => title !== 'Open exported HTML?';
+    ctx.ui.confirm = async (title?: string) => title !== 'Open export?';
     await exportCommand({ getAllTools: () => [] } as any, '--share report.html', ctx as any);
     const html = await readFile(file, 'utf8');
     assert.match(html, /data-better-export-conversation="true"/);

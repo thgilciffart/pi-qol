@@ -210,7 +210,7 @@ describe('/ephemeral', () => {
       entries: [{ type: 'custom', customType: RETURN_ENTRY, data: { sessionFile: '/tmp/pi-sessions/original.jsonl' } }] });
     await leave.run();
     expect(leave.manager()).toBe(leave.originalManager);
-    expect(leave.recorded.notifications.at(-1)?.message).toContain('Still in private mode');
+    expect(leave.recorded.notifications.at(-1)?.message).toContain('Still in the ephemeral chat');
   });
 
   test('repeated command or Alt+P while a replacement is pending starts only one switch', async () => {
@@ -304,7 +304,7 @@ describe('/save', () => {
       expect(lines[0].type).toBe('session');
       expect(lines.slice(1)).toEqual([userMessage]);
       expect(h.recorded.idleWaits).toBe(1);
-      expect(h.recorded.notifications.at(-1)).toEqual({ message: `Saved this chat to ${path}`, type: 'info' });
+      expect(h.recorded.notifications.at(-1)).toEqual({ message: `Saved to ${path}`, type: 'info' });
       expect(h.recorded.statuses.at(-1)).toEqual({ key: 'ephemeral', text: undefined });
     } finally {
       create.mockRestore();
@@ -398,7 +398,7 @@ test('real Alt+P opens a memory-only private chat and returns to the saved threa
     expect(confirmations).toBe(0);
     expect(requests).toBe(0);
     expect(errors).toEqual([]);
-    expect(notices).toContain('Private mode off.');
+    expect(notices).toContain('Left the ephemeral chat.');
     expect(existsSync(originalPath)).toBe(true);
   } finally {
     await runtime?.dispose();

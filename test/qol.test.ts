@@ -13,9 +13,9 @@ import { FEATURES, resolveTarget, targetChoices } from '../src/qol/features.ts';
 import { createCommandRegistry, wrapCommandRegistration } from '../src/qol/registry.ts';
 import { fakeTheme, strip } from './status-line/helpers.ts';
 
-const ALL_COMMANDS = ['better-export', 'ephemeral', 'delete', 'delete-threads', 'open', 'goal', 'auto-name', 'continue', 'statusline', 'metrics', 'plugins', 'qol'];
+const ALL_COMMANDS = ['better-export', 'ephemeral', 'delete', 'delete-threads', 'open', 'goal', 'auto-name', 'continue', 'statusline', 'metrics', 'plugins', 'qol', 'find', 'trim'];
 const ALL_TOOLS = ['get_goal', 'create_goal', 'update_goal', 'ask_user'];
-const ALL_SHORTCUTS = ['ctrl+alt+c', 'alt+p', 'alt+,', 'alt+.'];
+const ALL_SHORTCUTS = ['ctrl+f', 'ctrl+alt+c', 'alt+p', 'alt+,', 'alt+.'];
 
 function mockPi() {
   const commands = new Map<string, any>();
@@ -210,7 +210,6 @@ describe('command handler collection', () => {
     wrapped.registerCommand('auto-name', { description: 'Configure', handler });
     expect(registered.get('auto-name').handler).toBe(handler);
     expect(registry.command('auto-name', 'auto-name')!.handler).toBe(handler);
-    expect(registry.commands('auto-name')).toEqual(['auto-name']);
     expect(registry.command('threads', 'auto-name')).toBeUndefined();
     expect((wrapped as any).marker).toBe(42);
     expect(typeof (wrapped as any).on).toBe('function');
@@ -233,7 +232,7 @@ describe('selective registration at extension load', () => {
     const dir = await mkdtemp(join(tmpdir(), 'pi-qol-load-'));
     try {
       const configPath = join(dir, 'qol.json');
-      await saveQolConfig(configPath, { version: 1, features: { threads: false, goal: false, 'ask-questions': false, ephemeral: false, continue: false, thinking: false, metrics: false } });
+      await saveQolConfig(configPath, { version: 1, features: { threads: false, goal: false, 'ask-questions': false, ephemeral: false, continue: false, thinking: false, metrics: false, navigator: false, trim: false } });
       const host = mockPi();
       qol(host.pi, { configPath });
       expect([...host.commands.keys()].sort()).toEqual(['auto-name', 'better-export', 'plugins', 'qol', 'statusline']);
@@ -260,7 +259,7 @@ describe('selective registration at extension load', () => {
       const warnings = session.notifications.filter(item => item.type === 'warning');
       expect(warnings).toHaveLength(1);
       expect(warnings[0]!.message).toContain('invalid JSON');
-      expect(warnings[0]!.message).toContain('Every bundled feature is on');
+      expect(warnings[0]!.message).toContain('All features are on');
     } finally { await rm(dir, { recursive: true, force: true }); }
   });
 });
@@ -272,8 +271,8 @@ describe('/qol status and headless use', () => {
       await h.run('status');
       const note = h.session.notifications.at(-1)!;
       expect(note.type).toBe('info');
-      expect(note.message).toContain('pi-qol bundled features: 11 of 12 on');
-      expect(note.message).toContain('Threads: Thread management on, Automatic naming off, Ephemeral chats on');
+      expect(note.message).toContain('pi-qol: 13 of 14 features on');
+      expect(note.message).toContain('Threads: Thread pickers on, Auto-name off, Search on, Trim on, Ephemeral chats on');
       expect(note.message).toContain('Display: Status line on, Code blocks on, Response metrics on');
       expect(note.message).toContain(`Settings: ${h.configPath}`);
       expect(note.message).toContain('domain:<name>');
@@ -285,7 +284,7 @@ describe('/qol status and headless use', () => {
     try {
       await h.run();
       const note = h.session.notifications.at(-1)!;
-      expect(note.message).toContain('pi-qol bundled features: 12 of 12 on');
+      expect(note.message).toContain('pi-qol: 14 of 14 features on');
       expect(note.message).toContain('needs the terminal UI');
     } finally { await h.cleanup(); }
   });
@@ -295,9 +294,9 @@ describe('/qol status and headless use', () => {
     try {
       await h.run('status');
       const note = h.session.notifications.at(-1)!;
-      expect(note.message).toContain('12 of 12 on');
-      expect(note.message).toContain('Settings file problem:');
-      expect(note.message).toContain('the file was not changed');
+      expect(note.message).toContain('14 of 14 features on');
+      expect(note.message).toContain('Bad settings file:');
+      expect(note.message).toContain('Showing defaults');
     } finally { await h.cleanup(); }
   });
 });
@@ -308,11 +307,11 @@ describe('/qol on, off, and reset', () => {
     try {
       await h.run('off auto-name');
       expect((await h.readConfig()).config).toEqual({ version: 1, features: { 'auto-name': false } });
-      expect(h.session.notifications.at(-1)!.message).toBe('Automatic naming off.');
+      expect(h.session.notifications.at(-1)!.message).toBe('Auto-name off.');
       expect(h.session.reloads()).toBe(1);
       await h.run('on auto-name');
       expect((await h.readConfig()).config).toEqual(defaultQolConfig());
-      expect(h.session.notifications.at(-1)!.message).toBe('Automatic naming on.');
+      expect(h.session.notifications.at(-1)!.message).toBe('Auto-name on.');
       expect(h.session.reloads()).toBe(2);
     } finally { await h.cleanup(); }
   });
@@ -339,7 +338,7 @@ describe('/qol on, off, and reset', () => {
       expect((await h.readConfig()).config).toEqual(defaultQolConfig());
       expect(h.session.reloads()).toBe(1);
       await h.run('reset');
-      expect(h.session.notifications.at(-1)!.message).toBe('Every bundled feature is already on.');
+      expect(h.session.notifications.at(-1)!.message).toBe('All features are already on.');
       expect(h.session.reloads()).toBe(1);
     } finally { await h.cleanup(); }
   });
@@ -366,7 +365,7 @@ describe('/qol on, off, and reset', () => {
       const backups = (await readdir(join(h.dir, 'nested'))).filter(name => name.includes('.invalid-'));
       expect(backups).toHaveLength(1);
       expect(await readFile(join(h.dir, 'nested', backups[0]!), 'utf8')).toBe('{broken');
-      expect(h.session.notifications.some(item => item.message.includes('Kept a copy of the previous invalid settings'))).toBe(true);
+      expect(h.session.notifications.some(item => item.message.includes('Backed up the bad settings file'))).toBe(true);
       expect(h.session.reloads()).toBe(1);
     } finally { await h.cleanup(); }
   });
@@ -400,7 +399,7 @@ describe('/qol settings editor through the command', () => {
       const host = mockPi();
       const session = mockCtx(dir);
       const registry = createCommandRegistry();
-      registry.add('plugins', 'plugins', { name: 'plugins', handler: async (_args, ctx) => { await ctx.reload(); } });
+      registry.add('plugins', 'plugins', { handler: async (_args, ctx) => { await ctx.reload(); } });
       const configPath = join(dir, 'qol.json');
       qolCommand(host.pi, { configPath, registry });
       session.customActions.push(component => {
@@ -429,7 +428,7 @@ describe('/qol settings editor through the command', () => {
       const host = mockPi();
       const session = mockCtx(dir);
       const registry = createCommandRegistry();
-      registry.add('plugins', 'plugins', { name: 'plugins', handler: async (_args, ctx) => { await ctx.reload(); } });
+      registry.add('plugins', 'plugins', { handler: async (_args, ctx) => { await ctx.reload(); } });
       const configPath = join(dir, 'qol.json');
       qolCommand(host.pi, { configPath, registry });
       session.customActions.push(component => {
@@ -456,11 +455,11 @@ describe('/qol settings editor through the command', () => {
       h.session.customActions.push(component => { component.handleInput(' '); component.handleInput('s'); });
       await h.run();
       expect((await h.readConfig()).config).toEqual({ version: 1, features: { threads: false } });
-      expect(h.session.notifications.some(item => item.message === 'pi-qol settings saved.')).toBe(true);
+      expect(h.session.notifications.some(item => item.message === 'Saved.')).toBe(true);
       expect(h.session.reloads()).toBe(1);
       h.session.customActions.push(component => component.handleInput('\x1b'));
       await h.run();
-      expect(h.session.notifications.at(-1)!.message).toBe('pi-qol feature changes discarded.');
+      expect(h.session.notifications.at(-1)!.message).toBe('Changes discarded.');
       expect(h.session.reloads()).toBe(1);
     } finally { await h.cleanup(); }
   });
@@ -470,7 +469,7 @@ describe('/qol settings editor through the command', () => {
     try {
       h.session.customActions.push(component => component.handleInput('s'));
       await h.run();
-      expect(h.session.notifications.at(-1)!.message).toBe('pi-qol settings unchanged.');
+      expect(h.session.notifications.at(-1)!.message).toBe('No changes.');
       expect(h.session.reloads()).toBe(0);
     } finally { await h.cleanup(); }
   });
@@ -483,9 +482,9 @@ describe('/qol settings editor through the command', () => {
       const session = mockCtx(dir);
       const registry = createCommandRegistry();
       const calls: string[] = [];
-      registry.add('auto-name', 'auto-name', { name: 'auto-name', handler: async args => { calls.push(args); } });
+      registry.add('auto-name', 'auto-name', { handler: async args => { calls.push(args); } });
       qolCommand(host.pi, { configPath, registry });
-      // Threads tab rows: Thread management, Automatic naming, ⚙ settings, Ephemeral chats.
+      // Threads tab rows: Thread pickers, Auto-name, ⚙ settings, Ephemeral chats.
       session.customActions.push(component => {
         component.handleInput('\x1b[B');
         component.handleInput('\x1b[B');
@@ -495,7 +494,7 @@ describe('/qol settings editor through the command', () => {
       await host.commands.get('qol').handler('', session.ctx);
       expect(calls).toEqual(['']);
       expect(session.customComponents).toHaveLength(2);
-      expect(session.notifications.at(-1)!.message).toBe('pi-qol feature changes discarded.');
+      expect(session.notifications.at(-1)!.message).toBe('Changes discarded.');
     } finally { await rm(dir, { recursive: true, force: true }); }
   });
 
@@ -515,8 +514,8 @@ describe('/qol settings editor through the command', () => {
         component.handleInput('\x1b');
       });
       await host.commands.get('qol').handler('', session.ctx);
-      expect(rendered[0]).toContain('settings open when the feature is enabled');
-      expect(session.notifications.at(-1)!.message).toBe('pi-qol feature changes discarded.');
+      expect(rendered[0]).toContain('settings open after you turn it on and save');
+      expect(session.notifications.at(-1)!.message).toBe('Changes discarded.');
     } finally { await rm(dir, { recursive: true, force: true }); }
   });
 });

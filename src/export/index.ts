@@ -9,16 +9,15 @@ import { parseOptions } from './options.ts';
 import { exportFilename, resolveTarget, TEMP_EXPORT_ROOT } from './target.ts';
 import { transformHtml } from './transform.ts';
 
-const IN_MEMORY_SESSION = 'HTML export needs a saved session. This session is in memory only ' +
-  '(for example, Pi was started with --no-session or the session is ephemeral), so there is no session file to export.';
-const TEMPORARY = `Temporary export (${TEMP_EXPORT_ROOT})`;
+const IN_MEMORY_SESSION = 'Export needs a saved session. This one is not saved to a file.';
+const TEMPORARY = `Temporary folder (${TEMP_EXPORT_ROOT})`;
 
 async function offerToOpen(target: string, ctx: ExtensionCommandContext): Promise<void> {
-  if (!ctx.hasUI || !await ctx.ui.confirm('Open exported HTML?', 'Open this export in your default browser?')) return;
+  if (!ctx.hasUI || !await ctx.ui.confirm('Open export?', 'Open it in your browser?')) return;
   try {
     await open(pathToFileURL(target).href, { wait: false });
   } catch (error) {
-    ctx.ui.notify(`Export saved, but the browser could not be opened: ${errorMessage(error)}`, 'warning');
+    ctx.ui.notify(`Export saved. Could not open the browser: ${errorMessage(error)}`, 'warning');
   }
 }
 
@@ -27,18 +26,18 @@ export async function exportCommand(pi: ExtensionAPI, args: string, ctx: Extensi
   let tempDirectory: string | undefined;
   let published = false;
   try {
-    // The native exporter snapshots recorded entries without interrupting a running turn.
+    // Pi's exporter reads saved entries, so this works mid-turn.
     if (!ctx.sessionManager.getSessionFile()) throw new Error(IN_MEMORY_SESSION);
     const options = parseOptions(args);
-    if (options.redact && !ctx.hasUI) throw new Error('Redaction preview requires an interactive Pi UI.');
+    if (options.redact && !ctx.hasUI) throw new Error('--redact needs the interactive UI.');
     const filename = exportFilename(options);
-    const choice = ctx.hasUI ? await ctx.ui.select('Where should the HTML export go?', ['Save to the requested path', TEMPORARY]) : undefined;
+    const choice = ctx.hasUI ? await ctx.ui.select('Save export to', ['Requested path', TEMPORARY]) : undefined;
     if (ctx.hasUI && choice === undefined) return;
     if (choice === TEMPORARY) tempDirectory = await mkdtemp(join(TEMP_EXPORT_ROOT, 'pi-better-export-'));
     const target = tempDirectory ? join(tempDirectory, basename(filename)) : await resolveTarget(filename, ctx);
     if (!target) return;
 
-    // Stage next to the target so the final rename is atomic and the destination is untouched until then.
+    // Stage next to the target so the final rename is atomic.
     await mkdir(dirname(target), { recursive: true });
     staging = await mkdtemp(join(dirname(target), '.pi-better-export-'));
     const temporary = join(staging, 'session.html');
@@ -61,7 +60,7 @@ export async function exportCommand(pi: ExtensionAPI, args: string, ctx: Extensi
 
 export default function betterExport(pi: ExtensionAPI): void {
   pi.registerCommand('better-export', {
-    description: 'Export Pi HTML, including during a turn, with LaTeX, print/PDF, --conversation, --redact, or --share',
+    description: 'Export the session as HTML (--conversation, --redact, --share)',
     handler: (args, ctx) => exportCommand(pi, args, ctx),
   });
 }

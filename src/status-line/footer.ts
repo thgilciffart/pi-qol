@@ -5,17 +5,13 @@ import type { StatusApi, StatusData } from './data.ts';
 import { renderStatusLine } from './render.ts';
 
 export interface FooterDependencies {
-  /** The live session context, or undefined after shutdown. Read on every render. */
   context(): ExtensionContext | undefined;
-  /** The current settings. Read on every render so saved changes apply immediately. */
   config(): StatusLineConfig;
   data: StatusData;
   pi: StatusApi;
-  /** Called once, when Pi or the extension disposes this footer. */
   onDispose(footer: StatusFooter): void;
 }
 
-/** The custom footer Pi mounts through ctx.ui.setFooter. */
 export class StatusFooter implements Component {
   private readonly unsubscribe: () => void;
   private disposed = false;
@@ -32,7 +28,7 @@ export class StatusFooter implements Component {
     if (!ctx || this.disposed) return [];
     try {
       let theme = this.theme;
-      try { theme = ctx.ui.theme ?? this.theme; } catch { /* keep the factory theme */ }
+      try { theme = ctx.ui.theme ?? this.theme; } catch {}
       const snapshot = this.deps.data.snapshot(ctx, this.deps.pi, this.footerData);
       return renderStatusLine(snapshot, this.deps.config(), theme, width);
     } catch { return []; }

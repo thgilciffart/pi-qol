@@ -4,7 +4,7 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import type { StatusSnapshot, UsageSummary } from './render.ts';
 
-/** Session files come from disk, so numeric fields are still checked at runtime. */
+/** Session files come from disk, so check numbers at runtime. */
 function num(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
@@ -18,7 +18,7 @@ function add(totals: UsageSummary, usage: Usage | undefined): void {
   totals.cost += num(usage.cost?.total);
 }
 
-/** Cumulative usage across all session entries, matching what Pi's built-in footer counts. */
+/** Matches the totals in Pi's built-in footer. */
 export function computeUsage(entries: readonly SessionEntry[]): UsageSummary {
   const totals: UsageSummary = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 };
   for (const entry of entries) {
@@ -38,18 +38,13 @@ export function computeUsage(entries: readonly SessionEntry[]): UsageSummary {
   return totals;
 }
 
-/** The Pi API methods the footer reads. */
 export type StatusApi = Pick<ExtensionAPI, 'getThinkingLevel' | 'getSessionName'>;
 
-/**
- * Builds footer snapshots. Usage totals and context usage scan the session, while the footer renders
- * every frame, so they are cached until the session, leaf, model, or an invalidating event changes.
- */
+/** The footer renders every frame, so session scans are cached. */
 export class StatusData {
   private version = 0;
   private cache: { key: string; usage: UsageSummary; context: StatusSnapshot['context']; subscription: boolean } | undefined;
 
-  /** Drop cached usage. Call on events that may change usage without moving the leaf. */
   invalidate(): void {
     this.version++;
     this.cache = undefined;

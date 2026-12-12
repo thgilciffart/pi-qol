@@ -1,14 +1,5 @@
-/**
- * Sequential fallback for modes that have dialogs but no custom terminal
- * components (currently RPC). The full tabbed UI is only available in TUI
- * mode; here every question is asked with `select`/`input` instead.
- *
- * RPC hosts (for example T3 Code) render each dialog as a fresh, stateless
- * single-choice question, so single-choice questions use plain option labels
- * and submit as soon as an option is picked. Multi-select keeps selection
- * markers and a Done entry, because the markers are the only way to carry
- * the selection across independent dialogs.
- */
+// RPC hosts show each dialog as a fresh single-choice prompt, so multi-select keeps
+// its state in [x] markers and a Done entry.
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import {
 	type AnswerEntry,
@@ -22,7 +13,6 @@ import {
 
 type FallbackUI = Pick<ExtensionUIContext, "select" | "input" | "notify">;
 
-/** Ask every question in sequence using the built-in dialogs. */
 export async function runFallbackSurvey(
 	ui: FallbackUI,
 	questions: NormalizedQuestion[],
@@ -51,7 +41,6 @@ export async function runFallbackSurvey(
 
 type DialogOptions = { signal: AbortSignal } | undefined;
 
-/** Dialog title: the question text plus its optional header context. */
 function titleFor(question: NormalizedQuestion): string {
 	return question.header ? `${question.question}\n${question.header}` : question.question;
 }
@@ -112,7 +101,7 @@ async function askOptions(
 		];
 	};
 
-	/** Validate and store the current entries; returns false to re-ask. */
+	/** Returns false to ask again. */
 	const submit = (entries: AnswerEntry[], skipped: boolean): boolean => {
 		const error = answerError(question, makeAnswer(question, entries, skipped));
 		if (error) {
@@ -139,16 +128,12 @@ async function askOptions(
 				return false;
 			}
 			const value = typed.trim();
-			// A question holds at most one typed answer; editing replaces it,
-			// and clearing it preserves the listed selection.
 			custom = value ? { value, label: value, custom: true } : undefined;
 			continue;
 		}
 		const index = currentChoices.indexOf(choice);
 		if (index >= 0 && index < question.options.length) {
 			if (!question.multiple) {
-				// Single choice answers the question as soon as an option is
-				// picked; a typed answer entered earlier rides along.
 				const option = question.options[index];
 				return submit([
 					{ value: option.value, label: option.label, custom: false },

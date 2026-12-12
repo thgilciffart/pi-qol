@@ -13,24 +13,18 @@ export function matchingSessions(sessions: SessionInfo[], current: string | unde
     sessionSearchText(session).includes(search));
 }
 
-export async function deleteFiles(paths: string[]): Promise<{ deleted: number; deletedPaths: string[]; failures: string[] }> {
-  const deletedPaths: string[] = [];
+export async function deleteFiles(paths: string[]): Promise<{ deleted: string[]; failures: string[] }> {
+  const deleted: string[] = [];
   const failures: string[] = [];
   for (const path of new Set(paths)) {
     try {
       await unlink(path);
-      deletedPaths.push(path);
+      deleted.push(path);
     } catch (error) {
       failures.push(`${path}: ${errorMessage(error)}`);
     }
   }
-  return { deleted: deletedPaths.length, deletedPaths, failures };
-}
-
-function interactive(ctx: ExtensionCommandContext): boolean {
-  if (ctx.hasUI) return true;
-  ctx.ui.notify('Thread deletion requires an interactive UI.', 'error');
-  return false;
+  return { deleted, failures };
 }
 
 async function savedSessionFile(ctx: ExtensionCommandContext): Promise<string | undefined> {
@@ -46,65 +40,66 @@ async function savedSessionFile(ctx: ExtensionCommandContext): Promise<string | 
 }
 
 function report(ctx: ExtensionCommandContext, result: Awaited<ReturnType<typeof deleteFiles>>): void {
-  ctx.ui.notify(`Deleted ${result.deleted} saved thread${result.deleted === 1 ? '' : 's'}.`, 'info');
+  const count = result.deleted.length;
+  ctx.ui.notify(`Deleted ${count} thread${count === 1 ? '' : 's'}.`, 'info');
   if (result.failures.length) ctx.ui.notify(`Could not delete:\n${result.failures.join('\n')}`, 'error');
 }
 
 export default function threads(pi: ExtensionAPI): void {
   pi.registerCommand('delete', {
-    description: 'Delete current thread and start a new chat',
+    description: 'Delete this thread and start a new one',
     handler: async (args, ctx) => {
-      if (!interactive(ctx)) return;
+      if (!ctx.hasUI) { ctx.ui.notify('/delete needs the interactive UI.', 'error'); return; }
       if (args.trim()) { ctx.ui.notify('Usage: /delete', 'error'); return; }
       await ctx.waitForIdle();
       const path = await savedSessionFile(ctx);
-      if (!await ctx.ui.confirm('Delete current thread?', path
-        ? `Permanently delete ${path} and start a new chat? This cannot be undone.`
-        : 'Discard this unsaved chat and start a new one?')) return;
+      if (!await ctx.ui.confirm('Delete this thread and start a new one?', path
+        ? `This deletes ${path} and cannot be undone.`
+        : 'This chat is not saved.')) return;
       const result = await ctx.newSession({
         withSession: async (next) => {
           if (path) report(next, await deleteFiles([path]));
-          else next.ui.notify('Discarded the unsaved chat.', 'info');
+          else next.ui.notify('Chat discarded.', 'info');
         },
       });
-      if (result.cancelled) ctx.ui.notify('Thread deletion cancelled.', 'info');
+      if (result.cancelled) ctx.ui.notify('Delete cancelled.', 'info');
     },
   });
   pi.registerCommand('delete-threads', {
-    description: 'Delete multiple threads',
+    description: 'Delete saved threads',
     handler: async (args, ctx) => {
-      if (!pickerAvailable(ctx, 'Thread deletion requires an interactive UI.')) return;
+      if (!pickerAvailable(ctx, '/delete-threads needs the interactive UI.')) return;
       await ctx.waitForIdle();
       try {
         await showThreadPicker<void>(ctx, args.trim(), () => ({
           deleteThreads: async (sessions) => {
             const result = await deleteFiles(sessions.map(session => session.path));
             report(ctx, result);
-            return result.deletedPaths;
+            return result.deleted;
           },
         }));
       } catch (error) {
-        ctx.ui.notify(`Thread deletion failed: ${errorMessage(error)}`, 'error');
+        ctx.ui.notify(`Could not delete threads: ${errorMessage(error)}`, 'error');
       }
     },
   });
   pi.registerCommand('open', {
-    description: 'Resume an existing thread',
+    description: 'Open a saved thread',
     handler: async (args, ctx) => {
-      if (!pickerAvailable(ctx, 'Opening a thread requires an interactive UI. Use /resume instead.')) return;
+      if (!pickerAvailable(ctx, '/open needs the interactive UI. Use /resume instead.')) return;
       await ctx.waitForIdle();
       let current: string | undefined;
       let target: SessionInfo | undefined;
       try {
         current = ctx.sessionManager.getSessionFile();
-        // The picker closes before the switch. Pi replaces the screen during a switch, so the dialog must be gone.
+        // Close the picker before switching. Pi replaces the screen during a switch.
         target = await showThreadPicker<SessionInfo>(ctx, args.trim(), finish => ({ openThread: session => finish(session) }));
       } catch (error) {
         ctx.ui.notify(`Could not show threads: ${errorMessage(error)}`, 'error');
         return;
       }
       if (!target) return;
-      // Capture plain data only. A successful switch makes this context stale.
+      // A successful switch makes this context stale, so keep plain data only.
       const { path } = target;
       if (current && resolve(path) === resolve(current)) {
         ctx.ui.notify('That thread is already open.', 'info');
@@ -119,7 +114,7 @@ export default function threads(pi: ExtensionAPI): void {
       try {
         await ctx.waitForIdle();
         const result = await ctx.switchSession(path);
-        if (result.cancelled) ctx.ui.notify('Opening the thread was cancelled.', 'info');
+        if (result.cancelled) ctx.ui.notify('Open cancelled.', 'info');
       } catch (error) {
         ctx.ui.notify(`Could not open thread: ${errorMessage(error)}`, 'error');
       }
@@ -133,7 +128,7 @@ function pickerAvailable(ctx: ExtensionCommandContext, noUI: string): boolean {
     return false;
   }
   if (ctx.mode !== 'tui') {
-    ctx.ui.notify('The thread picker requires the terminal UI.', 'error');
+    ctx.ui.notify('The thread picker needs the terminal UI.', 'error');
     return false;
   }
   return true;
@@ -141,10 +136,6 @@ function pickerAvailable(ctx: ExtensionCommandContext, noUI: string): boolean {
 
 type PickerMode<T> = (finish: (value: T) => void) => ThreadPickerMode;
 
-/**
- * Show the thread picker for the current project, with All projects loaded on demand and Ctrl+T transcripts.
- * The current session is excluded. Resolves with the value passed to `finish`, or `undefined` when the picker exits.
- */
 async function showThreadPicker<T>(ctx: ExtensionCommandContext, query: string, mode: PickerMode<T>): Promise<T | undefined> {
   const current = ctx.sessionManager.getSessionFile();
   const project = matchingSessions(await SessionManager.list(ctx.cwd, ctx.sessionManager.getSessionDir() || undefined), current, '');
@@ -155,7 +146,7 @@ async function showThreadPicker<T>(ctx: ExtensionCommandContext, query: string, 
       project,
       loadAll: async () => {
         const sessions = await SessionManager.listAll();
-        // Include the active project's custom session directory in the All scope.
+        // Include the current project's custom session directory.
         const combined = new Map([...sessions, ...project].map(session => [resolve(session.path), session]));
         return matchingSessions([...combined.values()], current, '').sort((a, b) => b.modified.getTime() - a.modified.getTime());
       },
@@ -167,9 +158,7 @@ async function showThreadPicker<T>(ctx: ExtensionCommandContext, query: string, 
           view.takeOverScreen(viewerTui);
           return view;
         };
-        // Fullscreen Pi swaps the whole layout for the transcript (ThreadTranscript.takeOverScreen), so an
-        // overlay shows nothing of the parent. The regular renderer keeps image rows of the parent visible
-        // under overlays, so image-capable terminals show the transcript in the picker's slot instead.
+        // The regular renderer leaves parent image rows visible under an overlay, so image terminals use the picker's slot.
         if (canTakeOverScreen(tui) || !getCapabilities().images) {
           await ctx.ui.custom<void>((viewerTui, viewerTheme, _keys, close) =>
             viewer(viewerTui, viewerTheme, () => close(), () => viewerTui.terminal.rows),

@@ -3,20 +3,8 @@ import * as PiTui from '@earendil-works/pi-tui';
 import { Markdown, stripTerminalSequences, visibleWidth, wrapTextWithAnsi } from '@earendil-works/pi-tui';
 import { highlightTypst } from './typst-highlight.ts';
 
-/**
- * Renders fenced code blocks in Pi's markdown as cards instead of raw ```
- * fences: a header bar with the language, then numbered code on a solid
- * background taken from the theme. Without theme backgrounds, a labelled rule frames the
- * code instead. Shell code gets a dedicated highlighter that colours
- * commands, flags, variables, and operators, which highlight.js's bash grammar
- * leaves plain, and Typst, which highlight.js lacks, gets its own. Every other
- * language keeps Pi's own highlighter.
- *
- * Code lines carry only spaces around them, never border characters, so
- * selecting text in the terminal still copies runnable code.
- */
+// Code lines have only spaces around them, never border characters, so a terminal selection copies runnable code.
 
-/** Theme colour names used here; every Pi theme defines them. */
 export type ColorName =
   | 'mdCodeBlockBorder' | 'muted' | 'text' | 'strong' | 'emphasis'
   | 'syntaxComment' | 'syntaxKeyword' | 'syntaxFunction' | 'syntaxVariable'
@@ -33,15 +21,11 @@ interface MarkdownThemeLike {
 
 export interface CodeBlockStyle {
   theme: MarkdownThemeLike;
-  /** Pi's theme colours; without them shell code falls back to Pi's highlighter. */
   color?: Colorize;
-  /** Card shades; without them the block falls back to labelled rules. */
   background?: CodeBlockBackground;
-  /** Link target for the card's copy button; without it the card has no button. */
   copyUrl?: (code: string) => string;
 }
 
-/** Background escape sequences (`\x1b[48;...m`) for the card. */
 export interface CodeBlockBackground {
   header: string;
   body: string;
@@ -66,11 +50,7 @@ export function isShellLanguage(lang: string | undefined): boolean {
   return !!lang && SHELL_LANGUAGES.has(lang.toLowerCase());
 }
 
-/**
- * Highlight shell code. Lines keep their order and count, so the result can be
- * indented and wrapped like Pi's highlighter output. Unterminated quotes, as in
- * a streaming reply, colour to the end of the text.
- */
+/** Returns one entry per source line, like Pi's highlighter. */
 export function highlightShell(code: string, color: Colorize, lang?: string): string[] {
   const out: string[] = [];
   const emit = (name: ColorName, text: string) => {
@@ -149,7 +129,6 @@ export function highlightShell(code: string, color: Colorize, lang?: string): st
       if (/^(\|\||&&|\|&|\||;|;;|&|\(|\{)$/.test(operator[0])) commandPosition = true;
       continue;
     }
-    // A word runs to whitespace, a quote, an operator, or a variable.
     let end = i;
     while (end < code.length && !/[\s'"`|&;<>(){}$]/.test(code[end]!)) end++;
     if (end === i) end = i + 1;
@@ -195,8 +174,7 @@ function quotedEnd(code: string, from: number): number {
   return code.length;
 }
 
-/** Highlight code with the shell highlighter or Pi's own, one entry per source line. */
-/** Common fence labels Pi's highlighter lacks, mapped to the closest language it has. */
+/** Fence labels Pi's highlighter lacks, mapped to the closest language it has. */
 const LANGUAGE_ALIASES: Record<string, string> = {
   jsonc: 'json', json5: 'json', proto: 'protobuf', vue: 'xml', svelte: 'xml', astro: 'xml',
 };
@@ -210,7 +188,6 @@ function highlightLines(code: string, label: string, style: CodeBlockStyle): str
   return code.split('\n').map(line => theme.codeBlock(line));
 }
 
-/** Wrap highlighted lines to `width` columns. */
 function wrapLines(lines: string[], width: number): string[] {
   return lines.flatMap(line => visibleWidth(line) <= width ? [line] : wrapTextWithAnsi(line, width));
 }
@@ -219,11 +196,6 @@ function wrapLines(lines: string[], width: number): string[] {
 const MIN_CODE_WIDTH = 12;
 const GUTTER_GAP = '  ';
 
-/**
- * Wrap highlighted lines to `width` behind a right-aligned line-number
- * gutter. Wrapped continuations get a blank gutter, so numbers match source
- * lines. Too narrow for the gutter, the lines wrap without numbers.
- */
 export function numberLines(lines: string[], width: number, color?: Colorize): string[] {
   const digits = String(lines.length).length;
   const gutterWidth = digits + GUTTER_GAP.length;
@@ -241,10 +213,7 @@ export function numberLines(lines: string[], width: number, color?: Colorize): s
   });
 }
 
-/**
- * For each wrapped part after the first, the number of spaces the wrapper
- * dropped before it, so a copy can rebuild the source line exactly.
- */
+/** Spaces the wrapper dropped before each part, so a copy can rebuild the source line. */
 function wrapGaps(source: string, parts: string[]): number[] {
   const gaps = [0];
   let position = 0;
@@ -260,20 +229,14 @@ function wrapGaps(source: string, parts: string[]): number[] {
   return gaps;
 }
 
-/*
- * Copy markers. Pi's fullscreen mode copies selected screen text itself, so
- * these zero-width APC sequences, which terminals ignore, tell it what to
- * leave out: rows marked SKIP (headers, padding, rules) are dropped, text
- * before CODE_MARK (padding and line numbers) is never selected, and a row
- * with a continuation mark joins the previous row with the dropped spaces.
- */
+// Zero-width APC markers that terminals ignore. Fullscreen Pi copies selections itself, and these tell it
+// to drop SKIP rows, skip text before CODE_MARK, and join continuation rows to the previous row.
 const MARK_PREFIX = '\x1b_pi-qol:';
 const CODE_MARK = `${MARK_PREFIX}code\x07`;
 const SKIP_MARK = `${MARK_PREFIX}skip\x07`;
 const continuationMark = (spaces: number) => `${MARK_PREFIX}cont:${spaces}\x07`;
 const CONTINUATION_PATTERN = /\x1b_pi-qol:cont:(\d+)\x07/;
 
-/** Render one fenced code block as display lines no wider than `width`. */
 export function renderCodeBlock(code: string, lang: string | undefined, width: number, style: CodeBlockStyle): string[] {
   const label = (lang ?? '').trim().split(/\s+/)[0] ?? '';
   return style.background
@@ -281,10 +244,6 @@ export function renderCodeBlock(code: string, lang: string | undefined, width: n
     : renderRuled(code, label, width, style);
 }
 
-/**
- * The card layout: a header bar with the language, then the code on a solid
- * background with padding on every side, like a code block on a web page.
- */
 function renderCard(code: string, label: string, width: number, style: CodeBlockStyle, background: CodeBlockBackground): string[] {
   const { color } = style;
   const padX = width >= 24 ? 2 : 1;
@@ -314,17 +273,13 @@ function renderCard(code: string, label: string, width: number, style: CodeBlock
 
 const COPY_LABEL = '⧉ Copy';
 
-/** The header's copy button: a link Pi's fullscreen mode resolves on click. */
+/** Fullscreen Pi resolves this link on click. */
 function copyButton(url: string, color?: Colorize): string {
   const text = color ? color('muted', COPY_LABEL) : COPY_LABEL;
   return `\x1b]8;;${url}\x07${text}\x1b]8;;\x07`;
 }
 
-/*
- * Copy targets. The button links to pi-qol-copy:<id>; the id is a hash of the
- * code, so re-rendering a block reuses its entry. Entries are kept for the
- * session, capped so a very long session cannot grow the map without bound.
- */
+// The id hashes the code, so re-rendering a block reuses its entry.
 const COPY_SCHEME = 'pi-qol-copy:';
 const MAX_COPY_TARGETS = 2000;
 const copyTargets = new Map<string, string>();
@@ -340,13 +295,11 @@ export function copyUrlFor(code: string): string {
   return COPY_SCHEME + id;
 }
 
-/** The code a copy link points at, or undefined for other links. */
 export function copyTarget(url: string): { code?: string } | undefined {
   if (!url.startsWith(COPY_SCHEME)) return undefined;
   return { code: copyTargets.get(url.slice(COPY_SCHEME.length)) };
 }
 
-/** The fallback layout without theme backgrounds: a labelled rule above and a rule below. */
 function renderRuled(code: string, label: string, width: number, style: CodeBlockStyle): string[] {
   const { theme } = style;
   const indent = theme.codeBlockIndent ?? '  ';
@@ -359,11 +312,6 @@ function renderRuled(code: string, label: string, width: number, style: CodeBloc
   return [top, ...body.map(line => indent + line), bottom];
 }
 
-/**
- * Build the card's two shades from a theme background escape sequence. The
- * header is a step lighter on dark themes and darker on light ones. A
- * background without RGB values, as on 256-colour terminals, uses one shade.
- */
 export function cardBackground(bodyAnsi: string): CodeBlockBackground {
   const rgb = /^\x1b\[48;2;(\d+);(\d+);(\d+)m$/.exec(bodyAnsi);
   if (!rgb) return { body: bodyAnsi, header: bodyAnsi };
@@ -383,11 +331,6 @@ function prototypeOf(target: unknown): PatchablePrototype | undefined {
   return proto && typeof proto.renderToken === 'function' ? proto : undefined;
 }
 
-/**
- * Replace code block rendering on a Markdown class. Installing twice, for
- * example after /reload, keeps a single wrapper around Pi's original method.
- * Returns false when the class has no renderToken method to wrap.
- */
 export function installCodeBlocks(MarkdownClass: unknown, getStyle: () => Omit<CodeBlockStyle, 'theme'>): boolean {
   const proto = prototypeOf(MarkdownClass);
   if (!proto) return false;
@@ -408,7 +351,6 @@ export function installCodeBlocks(MarkdownClass: unknown, getStyle: () => Omit<C
   return true;
 }
 
-/** Restore Pi's own code block rendering. */
 export function uninstallCodeBlocks(MarkdownClass: unknown): void {
   const proto = prototypeOf(MarkdownClass);
   const original = proto?.[ORIGINAL];
@@ -417,7 +359,6 @@ export function uninstallCodeBlocks(MarkdownClass: unknown): void {
   delete proto[ORIGINAL];
 }
 
-/** What one row of a fullscreen selection contributes to the copied text. */
 interface CopyRow { skip: boolean; spaces?: number }
 
 const SELECTION_ORIGINALS = Symbol.for('pi-qol.code-blocks.originalSelection');
@@ -437,16 +378,13 @@ interface SelectionPrototype {
 type OpenUrl = (url: string) => void;
 const ORIGINAL_OPEN_URL = Symbol.for('pi-qol.code-blocks.originalOpenUrl');
 
-/** Fullscreen screens whose link handler copies code, so uninstalling can restore them. */
 const wrappedScreens = new Set<WeakRef<any>>();
 let fullscreenSeen = false;
 
-/** Whether Pi has drawn a fullscreen frame, where the copy button works. */
 export function isFullscreenActive(): boolean {
   return fullscreenSeen;
 }
 
-/** Route clicks on copy links to Pi's clipboard; other links open as before. */
 function wrapOpenUrl(screen: any): void {
   if (screen[ORIGINAL_OPEN_URL] !== undefined) return;
   const original: OpenUrl | undefined = screen.openUrl;
@@ -455,10 +393,10 @@ function wrapOpenUrl(screen: any): void {
     const target = copyTarget(url);
     if (!target) return original?.call(screen, url);
     if (target.code === undefined) {
-      screen.flash?.('Copy unavailable: re-render the message and try again');
+      screen.flash?.('Could not copy this block');
       return;
     }
-    void Promise.resolve(screen.copyTextToClipboard?.(target.code)).catch(() => screen.flash?.('Copy failed'));
+    void Promise.resolve(screen.copyTextToClipboard?.(target.code)).catch(() => screen.flash?.('Could not copy'));
   };
   wrappedScreens.add(new WeakRef(screen));
 }
@@ -482,7 +420,6 @@ function selectionPrototype(target: unknown): SelectionPrototype | undefined {
     ? proto : undefined;
 }
 
-/** Narrow one row's selected columns to its code, and say how the row joins the copy. */
 export function codeSelection(line: string, columns: Columns): { columns: Columns; row: CopyRow } {
   if (!line.includes(MARK_PREFIX)) return { columns, row: { skip: false } };
   if (line.includes(SKIP_MARK)) return { columns: { start: columns.start, end: columns.start }, row: { skip: true } };
@@ -497,7 +434,6 @@ export function codeSelection(line: string, columns: Columns): { columns: Column
   };
 }
 
-/** Rebuild copied text from its rows: drop skipped rows and rejoin wrapped lines. */
 export function joinCopiedRows(text: string, rows: readonly CopyRow[]): string | undefined {
   const lines = text.split('\n');
   if (lines.length !== rows.length) return text;
@@ -512,12 +448,7 @@ export function joinCopiedRows(text: string, rows: readonly CopyRow[]): string |
   return result.length > 0 ? result : undefined;
 }
 
-/**
- * Make fullscreen selections skip code block line numbers, padding, and
- * headers, both in the highlight and in the copied text, and make the copy
- * button's link copy its code. Returns false when
- * the TUI class lacks the selection methods, as in older Pi versions.
- */
+/** Returns false on Pi versions whose TUI class lacks the selection methods. */
 export function installCodeSelection(TuiClass: unknown): boolean {
   const proto = selectionPrototype(TuiClass);
   if (!proto) return false;
@@ -552,7 +483,6 @@ export function installCodeSelection(TuiClass: unknown): boolean {
   return true;
 }
 
-/** Restore Pi's own selection behaviour. */
 export function uninstallCodeSelection(TuiClass: unknown): void {
   const proto = selectionPrototype(TuiClass);
   const originals = proto?.[SELECTION_ORIGINALS];
@@ -567,7 +497,6 @@ export function uninstallCodeSelection(TuiClass: unknown): void {
 /** Pi's fullscreen TUI class, absent from older pi-tui versions. */
 const TuiAltScreen = (PiTui as Record<string, unknown>).TuiAltScreen;
 
-/** Neutral theme background for the card body, present in every Pi theme. */
 const CARD_BACKGROUND = 'toolPendingBg';
 
 interface ThemeLike {
@@ -589,9 +518,8 @@ export default function codeBlocks(pi: ExtensionAPI): void {
     let bodyAnsi: string | undefined;
     try { bodyAnsi = theme.getBgAnsi?.(CARD_BACKGROUND as never); } catch { bodyAnsi = undefined; }
     if (!bodyAnsi) return { color };
-    // Only fullscreen Pi resolves link clicks itself; elsewhere the terminal would try to open the link.
+    // Outside fullscreen Pi, the terminal would try to open the link.
     const copyUrl = isFullscreenActive() ? copyUrlFor : undefined;
-    // Theme switches replace the theme or its colours; rebuild the shades when either changes.
     if (cached?.theme !== theme || cached.bodyAnsi !== bodyAnsi) {
       cached = { theme, bodyAnsi, background: cardBackground(bodyAnsi) };
     }

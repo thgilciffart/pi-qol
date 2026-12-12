@@ -1,39 +1,3 @@
-/**
- * Interactive questionnaire component for the `ask_user` tool.
- *
- * Layout (multiple questions):
- *
- *   ─────────────────────────────────────────────
- *    Title
- *    Scope  Release  Notes  [ Submit ]
- *
- *    The question text
- *    Optional header / hints
- *
- *    ❯ [x] 1. Option label
- *          description
- *      [ ] 2. Another option
- *      Type something…
- *      (inline editor for the typed answer, no separate menu)
- *      Skip this question
- *
- *    ↑↓ move • Space toggle • Enter confirm • Esc cancel
- *   ─────────────────────────────────────────────
- *
- * Keyboard contract:
- * - Tab / Shift+Tab switch tabs.
- * - ↑/↓ move the cursor; Home/End jump to the first/last row.
- * - PageUp/PageDown move through long option lists.
- * - Space selects or toggles an option; Enter confirms the question.
- * - 1-9 jumps to an option and toggles it without confirming the question.
- * - A selects all options, C clears the selection (multiple-choice only).
- * - Moving the cursor onto "Type something…" starts editing immediately;
- *   the inline editor is always there, no separate menu.
- * - Esc arms cancellation; Esc twice cancels. Ctrl+C cancels immediately.
- *
- * Answer operations live in `state.ts` and drawing in `render.ts`; this file
- * owns the cursor, tabs, editors, and key handling.
- */
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import {
 	Editor,
@@ -75,27 +39,17 @@ export interface QuestionnaireOptions {
 }
 
 export interface RunQuestionnaireOptions extends QuestionnaireOptions {
-	/**
-	 * Called when another component takes over the editor slot (for example
-	 * another extension's dialog) before the user answered. The questionnaire
-	 * then resolves as cancelled.
-	 */
+	/** Another component took the editor slot before the user answered. The questionnaire resolves as cancelled. */
 	onDisplaced?: () => void;
 }
 
-/** The subset of a Pi extension context the questionnaire needs. */
 export type QuestionnaireContext = Pick<ExtensionContext, "ui" | "mode" | "hasUI">;
 
 type QuestionnaireComponent = Component & { focused: boolean; handleInput(data: string): void; dispose(): void };
 
 /**
- * Run the questionnaire and resolve with the user's answers.
- *
- * Pi shows custom components in the editor slot, and a later dialog replaces
- * whatever is there without closing it. When that happens the questionnaire
- * resolves as cancelled right away. Closing Pi's prompt is deferred until
- * focus is back on the editor, because closing restores the editor slot and
- * would otherwise remove the dialog that replaced us.
+ * A later dialog replaces the editor slot without closing us, so we resolve as cancelled.
+ * Closing waits until the editor has focus again, or it would remove the dialog that replaced us.
  */
 export function runQuestionnaire(
 	ctx: QuestionnaireContext,
@@ -136,8 +90,7 @@ export function runQuestionnaire(
 				},
 				set focused(value: boolean) {
 					component.focused = value;
-					// Losing focus while still mounted means an overlay opened above us.
-					if (!value && !answered && !displaced && !isMounted(tui, host)) {
+						if (!value && !answered && !displaced && !isMounted(tui, host)) {
 						displaced = true;
 						options.onDisplaced?.();
 						displacement.abort();
@@ -174,7 +127,6 @@ function isMounted(tui: TUI, target: Component): boolean {
 	return tui.children.some(contains);
 }
 
-/** Run `close` on the first key press once `target` has focus again. */
 function closeWhenFocused(tui: TUI, target: Component | null | undefined, close: () => void): void {
 	if (!target) {
 		return;
@@ -188,7 +140,6 @@ function closeWhenFocused(tui: TUI, target: Component | null | undefined, close:
 	});
 }
 
-/** Build the questionnaire component. Exported for tests and reuse. */
 export function createQuestionnaireComponent(
 	tui: TUI,
 	theme: Theme,
@@ -200,8 +151,7 @@ export function createQuestionnaireComponent(
 	const reviewTab = questions.length;
 
 	const answers = initialAnswers(questions);
-	// Each question keeps its own editor (raw draft, caret, undo history) and
-	// cursor row, keyed by question; `undefined` is the review tab.
+	// Keyed by question. `undefined` is the review tab.
 	const editors = new Map<NormalizedQuestion | undefined, Editor>();
 	const cursors = new Map<NormalizedQuestion | undefined, number>();
 
@@ -219,8 +169,6 @@ export function createQuestionnaireComponent(
 	let componentFocused = false;
 	let suppressEditorEvents = false;
 
-	// ── State access ─────────────────────────────────────────────────────
-
 	const currentQuestion = (): NormalizedQuestion | undefined => questions[tab];
 	const answerOf = (question: NormalizedQuestion): QuestionAnswer =>
 		answers.get(question.id) ?? makeAnswer(question, []);
@@ -229,13 +177,10 @@ export function createQuestionnaireComponent(
 	};
 	const onCustomRow = (question: NormalizedQuestion): boolean => rowsFor(question)[cursor]?.kind === "custom";
 
-	/** True when keystrokes belong in the editor (free-form or custom row). */
 	function isEditorActive(): boolean {
 		const question = currentQuestion();
 		return question !== undefined && (question.options.length === 0 || onCustomRow(question));
 	}
-
-	// ── Redraw, notices, cursor ──────────────────────────────────────────
 
 	function redraw(): void {
 		cachedLines = undefined;
@@ -247,7 +192,6 @@ export function createQuestionnaireComponent(
 		redraw();
 	}
 
-	/** Validate the current answer, then move on or explain what is missing. */
 	function confirmQuestion(question: NormalizedQuestion): void {
 		const error = answerError(question, answers.get(question.id));
 		if (error) {
@@ -271,8 +215,6 @@ export function createQuestionnaireComponent(
 		redraw();
 	}
 
-	// ── Editor ───────────────────────────────────────────────────────────
-
 	function setText(text: string): void {
 		suppressEditorEvents = true;
 		editor.setText(text);
@@ -280,7 +222,6 @@ export function createQuestionnaireComponent(
 		suppressEditorEvents = false;
 	}
 
-	/** Mirror the editor into the free-form answer or the custom row's typed answer. */
 	function applyEditorText(value: string): void {
 		const question = currentQuestion();
 		if (question && (question.options.length === 0 || onCustomRow(question))) {
@@ -317,8 +258,7 @@ export function createQuestionnaireComponent(
 			if (!question) {
 				return;
 			}
-			// Submission clears the editor first. Restore the submitted text so a
-			// validation error leaves the answer available for further editing.
+			// Submit clears the editor. Restore the text so a validation error keeps it editable.
 			setText(value);
 			applyEditorText(value);
 			confirmQuestion(question);
@@ -326,7 +266,6 @@ export function createQuestionnaireComponent(
 		return questionEditor;
 	}
 
-	/** Swap in the editor and cursor of `question`, saving the current ones. */
 	function loadQuestion(question: NormalizedQuestion | undefined): void {
 		if (editor) {
 			cursors.set(editorQuestion, cursor);
@@ -341,8 +280,7 @@ export function createQuestionnaireComponent(
 		editor = nextEditor;
 		editorQuestion = question;
 		cursor = cursors.get(question) ?? initialCursor(question);
-		// A visited editor already holds the raw draft and caret. Loading the
-		// trimmed answer again would drop trailing spaces and reset the caret.
+		// Reloading the trimmed answer would drop trailing spaces and reset the caret.
 		if (visited) {
 			editorText = editor.getText();
 		} else {
@@ -350,8 +288,6 @@ export function createQuestionnaireComponent(
 		}
 		syncEditorFocus();
 	}
-
-	// ── Tabs ─────────────────────────────────────────────────────────────
 
 	function showTab(index: number): void {
 		tab = index;
@@ -381,8 +317,6 @@ export function createQuestionnaireComponent(
 		showTab(tab < questions.length - 1 ? tab + 1 : reviewTab);
 	}
 
-	// ── Actions ──────────────────────────────────────────────────────────
-
 	function finish(cancelled: boolean): void {
 		if (finished) {
 			return;
@@ -400,14 +334,12 @@ export function createQuestionnaireComponent(
 		done(buildResult(questions, answers, cancelled));
 	}
 
-	/** Space (`toggle`) or Enter on the cursor row. */
 	function activateRow(question: NormalizedQuestion, toggle: boolean): void {
 		const row = rowsFor(question)[cursor];
 		if (!row) {
 			return;
 		}
 		if (row.kind === "custom") {
-			// The custom row is edited in place; Enter confirms the question.
 			confirmQuestion(question);
 			return;
 		}
@@ -436,14 +368,11 @@ export function createQuestionnaireComponent(
 			confirmQuestion(question);
 			return;
 		}
-		// Enter on a single-choice row picks it only when nothing is chosen yet.
 		if (answerOf(question).entries.length === 0) {
 			setAnswer(question, withEntries(question, [optionEntry(row.option)]));
 		}
 		advance();
 	}
-
-	// ── Input handling ───────────────────────────────────────────────────
 
 	function handleReviewTab(data: string): void {
 		const total = questions.length + 1;
@@ -480,20 +409,17 @@ export function createQuestionnaireComponent(
 	}
 
 	function handleCustomRow(question: NormalizedQuestion, data: string): void {
-		// Leave the editor from its first/last line so single-line answers keep
-		// quick row navigation and multiline answers can still use the arrows.
+		// Arrows leave the editor only from its first or last line.
 		if (matchesKey(data, Key.up) && editor.getCursor().line === 0) {
 			stepCursor(question, -1);
 		} else if (matchesKey(data, Key.down) && editor.getCursor().line === editor.getLines().length - 1) {
 			stepCursor(question, 1);
 		} else {
-			// The editor handles submission, paste expansion, and newline shortcuts.
 			editor.handleInput(data);
 			redraw();
 		}
 	}
 
-	/** Returns true when `data` was a navigation key. */
 	function handleRowNavigation(question: NormalizedQuestion, data: string): boolean {
 		const last = rowsFor(question).length - 1;
 		if (last < 0) {
@@ -610,8 +536,6 @@ export function createQuestionnaireComponent(
 		}
 	}
 
-	// ── Rendering ────────────────────────────────────────────────────────
-
 	function render(width: number): string[] {
 		if (cachedLines && cachedWidth === width) {
 			return cachedLines;
@@ -631,8 +555,6 @@ export function createQuestionnaireComponent(
 		cachedWidth = width;
 		return cachedLines;
 	}
-
-	// ── Lifecycle ────────────────────────────────────────────────────────
 
 	loadQuestion(questions[0]);
 
@@ -667,7 +589,6 @@ export function createQuestionnaireComponent(
 	};
 }
 
-/** Extract a printable character from raw input, including Kitty CSI-u keys. */
 function printableKey(data: string): string | undefined {
 	return data.length === 1 ? data : decodeKittyPrintable(data);
 }

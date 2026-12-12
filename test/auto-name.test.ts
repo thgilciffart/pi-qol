@@ -354,7 +354,7 @@ describe('/auto-name configuration', () => {
       h.customActions.push(component => component.handleInput('\x1b'));
       h.editorResults.push(undefined);
       await h.command();
-      expect(h.selections.filter(selection => selection.title === 'Automatic thread naming')).toHaveLength(4);
+      expect(h.selections.filter(selection => selection.title === 'Auto-name')).toHaveLength(4);
       expect(h.selections.some(selection => selection.title === 'Naming effort')).toBe(true);
       expect(h.editors).toHaveLength(1);
       expect(h.customComponents).toHaveLength(1);
@@ -369,15 +369,15 @@ describe('/auto-name configuration', () => {
         entries => entries.find(value => value.startsWith('Effort:')),
         entries => entries.find(value => value === 'low'),
         entries => entries.find(value => /prompt/i.test(value)),
-        entries => entries.find(value => value.startsWith('Automatic naming:')),
+        entries => entries.find(value => value.startsWith('Auto-name:')),
         () => undefined,
       );
       h.editorResults.push('Prefer a short action title.');
       await h.command();
       expect(await readAutoNameSettings(h.configPath)).toMatchObject({ enabled: false, effort: 'low', prompt: 'Prefer a short action title.' });
-      const menus = h.selections.filter(selection => selection.title === 'Automatic thread naming');
+      const menus = h.selections.filter(selection => selection.title === 'Auto-name');
       expect(menus).toHaveLength(4);
-      expect(menus.at(-1)?.choices).toContain('Automatic naming: off');
+      expect(menus.at(-1)?.choices).toContain('Auto-name: off');
       expect(menus.at(-1)?.choices).toContain('Effort: low');
       expect(menus.every(menu => !menu.choices.includes('Show settings'))).toBe(true);
       expect(h.notifications).toHaveLength(0);

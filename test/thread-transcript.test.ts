@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { initTheme, SessionManager, type Theme } from '@earendil-works/pi-coding-agent';
 import { Container, Input, ScrollView, Text, TuiAltScreen, VStack, resetCapabilitiesCache, setCapabilities, stripTerminalSequences,
   visibleWidth, type Component, type OverlayHandle, type Terminal } from '@earendil-works/pi-tui';
-import { canTakeOverScreen, cleanText, readTranscript, ThreadTranscript, TranscriptHost, type Transcript } from '../src/thread-transcript.ts';
+import { canTakeOverScreen, cleanText, findMatches, highlightRow, readTranscript, ThreadTranscript, TranscriptHost, transcriptFromEntries, type Transcript } from '../src/thread-transcript.ts';
 import threads from '../src/threads.ts';
 
 initTheme('dark', false);
@@ -385,4 +385,62 @@ test('Ctrl+T on an image-capable regular terminal swaps the transcript into the 
     host.handleInput('\x1b');
     await h.running;
   } finally { await rm(h.dir, { recursive: true, force: true }); }
+});
+
+const chat = (turns: number) => transcriptFromEntries(Array.from({ length: turns }, (_, index) => [
+  message({ role: 'user', content: `Question ${index}` }),
+  message({ role: 'assistant', stopReason: 'stop', content: [{ type: 'text', text: Array.from({ length: 8 }, (_, line) => `answer ${index}.${line}`).join('\n\n') }] }),
+]).flat());
+
+test('entries from the session become a transcript, and visibleOnly drops what Pi hides', () => {
+  const entries = [message({ role: 'system', content: 'prompt' }), message({ role: 'user', content: 'hi' }),
+    { type: 'custom_message', customType: 'x', content: 'hidden', display: false }];
+  expect(transcriptFromEntries(entries).items.map(item => item.kind)).toEqual(['system', 'user', 'custom']);
+  expect(transcriptFromEntries(entries, { visibleOnly: true }).items.map(item => item.kind)).toEqual(['user']);
+});
+
+test('search finds text with smart case and highlights it without losing styling', () => {
+  expect(findMatches(['Foo foo', '\x1b[1mfoo\x1b[0m'], 'foo')).toEqual([{ row: 0, start: 0, end: 3 }, { row: 0, start: 4, end: 7 }, { row: 1, start: 0, end: 3 }]);
+  expect(findMatches(['Foo foo'], 'Foo')).toEqual([{ row: 0, start: 0, end: 3 }]);
+  const row = highlightRow('a\x1b[1mbc\x1b[0md', [{ start: 1, end: 3, on: '<', off: '>' }]);
+  expect(row).toBe('a<\x1b[1m<bc>\x1b[0md');
+});
+
+test('Tab and Shift+Tab move between user messages, opening at the end', () => {
+  const view = new ThreadTranscript({ title: 'Chat', transcript: chat(4), theme, tui: regularTui(), cwd: '/', done() {}, rows: () => 20, startAtEnd: true });
+  const top = () => plain(view.render(80)).split('\n').slice(3, 6).join('\n');
+  expect(plain(view.render(80))).toContain('answer 3.7');
+  view.handleInput('\x1b[Z');
+  expect(top()).toContain('Question 3');
+  view.handleInput('\x1b[Z'); view.handleInput('\x1b[Z');
+  expect(top()).toContain('Question 1');
+  expect(plain(view.render(80))).toContain('user message 2/4');
+  view.handleInput('\t');
+  expect(top()).toContain('Question 2');
+});
+
+test('Ctrl+F searches as you type, steps through hits, and Escape clears then closes', () => {
+  let closed = false;
+  const view = new ThreadTranscript({ title: 'Chat', transcript: chat(4), theme, tui: regularTui(), cwd: '/', done() { closed = true; }, rows: () => 20 });
+  view.render(80);
+  view.handleInput('\x06');
+  expect(view.isSearching).toBe(true);
+  for (const key of 'question 2') view.handleInput(key);
+  let text = plain(view.render(80));
+  expect(text).toContain('Find > question 2');
+  expect(text).toContain('1/1');
+  expect(text).toContain('Question 2');
+  view.handleInput('\r');
+  expect(view.isSearching).toBe(false);
+  view.handleInput('/');
+  for (let i = 0; i < 'question 2'.length; i++) view.handleInput('\x7f');
+  for (const key of 'answer 0.1') view.handleInput(key);
+  view.handleInput('\r');
+  text = plain(view.render(80));
+  expect(text).toContain('n/N match 1/1');
+  view.handleInput('\x1b');
+  expect(closed).toBe(false);
+  expect(plain(view.render(80))).toContain('Ctrl+F find');
+  view.handleInput('\x1b');
+  expect(closed).toBe(true);
 });

@@ -5,7 +5,6 @@ import { errorMessage, writeJsonAtomic } from '../shared.ts';
 export const COLOR_MODES = ['colorful', 'theme', 'mono'] as const;
 export type ColorMode = typeof COLOR_MODES[number];
 
-/** Standard terminal colours for overriding an external module's own styling. */
 export const EXTERNAL_COLORS = {
   red: 31, green: 32, yellow: 33, blue: 34, magenta: 35, cyan: 36, white: 37, gray: 90,
 } as const;
@@ -16,7 +15,7 @@ export const BUILTIN_MODULES = [
 ] as const;
 export type BuiltinModuleId = typeof BUILTIN_MODULES[number];
 
-/** Prefix for status keys set by other extensions through ctx.ui.setStatus(key, text). */
+/** Keys come from other extensions calling ctx.ui.setStatus(key, text). */
 export const EXTENSION_PREFIX = 'extension:';
 export const MAX_ITEMS = 200;
 const MAX_KEY_LENGTH = 200;
@@ -29,20 +28,18 @@ export interface StatusLineItem {
   id: ModuleId;
   enabled: boolean;
   row: Row;
-  /** Omitted in older settings; defaults to the left. */
+  /** Defaults to left. */
   side?: Side;
-  /** External modules only. Omitted to retain the extension's original styling. */
+  /** Extension items only. Unset keeps the extension's own styling. */
   color?: ExternalColor;
 }
 
 export interface StatusLineConfig {
   version: 1;
-  /** When false the built-in Pi footer is used. */
   enabled: boolean;
   colorMode: ColorMode;
-  /** Whether extension status keys not yet listed in `items` are shown when they appear. */
   showNewExtensionStatuses: boolean;
-  /** Ordered modules. Extension keys stay listed while absent so their order and visibility persist. */
+  /** Extension keys stay listed while absent so their place is kept. */
   items: StatusLineItem[];
 }
 
@@ -55,7 +52,7 @@ export const BUILTIN_LABELS: Record<BuiltinModuleId, string> = {
   session: 'Session name',
   context: 'Context remaining',
   tokens: 'Token usage',
-  cache: 'Cache reads/writes',
+  cache: 'Cache',
   cost: 'Cost',
 };
 
@@ -103,7 +100,6 @@ function fail(message: string): never {
   throw new Error(`Status line settings: ${message}`);
 }
 
-/** Validate parsed JSON. Throws a descriptive error instead of guessing. */
 export function validateConfig(value: unknown): StatusLineConfig {
   if (!value || typeof value !== 'object' || Array.isArray(value)) fail('the file must contain a JSON object.');
   const input = value as Record<string, unknown>;
@@ -127,16 +123,16 @@ export function validateConfig(value: unknown): StatusLineConfig {
     if (typeof id !== 'string') fail(`items[${index}].id must be a string.`);
     if (!isBuiltinModule(id) && !isSeparator(id)) {
       const key = id.startsWith(EXTENSION_PREFIX) ? id.slice(EXTENSION_PREFIX.length) : '';
-      if (!key) fail(`items[${index}].id "${id}" is not a built-in module (${BUILTIN_MODULES.join(', ')}), "separator:<positive integer>", or "${EXTENSION_PREFIX}<key>".`);
+      if (!key) fail(`items[${index}].id "${id}" is unknown. Use ${BUILTIN_MODULES.join(', ')}, "separator:<n>", or "${EXTENSION_PREFIX}<key>".`);
       if (key.length > MAX_KEY_LENGTH) fail(`items[${index}].id is longer than ${MAX_KEY_LENGTH} characters.`);
     }
     if (seen.has(id)) fail(`items contains "${id}" more than once.`);
     seen.add(id);
     if (typeof itemEnabled !== 'boolean') fail(`items[${index}].enabled must be true or false.`);
-    if (typeof row !== 'number' || !Number.isSafeInteger(row) || row < 1) fail(`items[${index}].row must be a positive safe integer.`);
+    if (typeof row !== 'number' || !Number.isSafeInteger(row) || row < 1) fail(`items[${index}].row must be a positive integer.`);
     if (side !== undefined && side !== 'left' && side !== 'right') fail(`items[${index}].side must be "left" or "right".`);
     if (color !== undefined) {
-      if (!id.startsWith(EXTENSION_PREFIX)) fail(`items[${index}].color is only supported for external modules.`);
+      if (!id.startsWith(EXTENSION_PREFIX)) fail(`items[${index}].color only applies to extension items.`);
       if (typeof color !== 'string' || !Object.hasOwn(EXTERNAL_COLORS, color)) {
         fail(`items[${index}].color must be one of ${Object.keys(EXTERNAL_COLORS).join(', ')}.`);
       }
@@ -144,7 +140,7 @@ export function validateConfig(value: unknown): StatusLineConfig {
     return { id: id as ModuleId, enabled: itemEnabled, row, ...(side === undefined ? {} : { side }),
       ...(color === undefined ? {} : { color: color as ExternalColor }) };
   });
-  // Built-in modules added in later versions appear with their defaults.
+  // Add built-in modules missing from older settings.
   for (const item of DEFAULT_ITEMS) if (!seen.has(item.id)) items.push({ ...item });
   if (items.length > MAX_ITEMS) fail(`"items" may contain at most ${MAX_ITEMS} entries including built-in modules.`);
   return { version: 1, enabled, colorMode: colorMode as ColorMode, showNewExtensionStatuses: showNew, items };
@@ -155,7 +151,6 @@ export type LoadResult =
   | { status: 'ok'; config: StatusLineConfig }
   | { status: 'invalid'; config: StatusLineConfig; error: string };
 
-/** Read settings. Malformed files are reported and left untouched; defaults are used in memory. */
 export async function loadConfig(path: string): Promise<LoadResult> {
   let content: string;
   try { content = await readFile(path, 'utf8'); }
@@ -173,7 +168,6 @@ export async function loadConfig(path: string): Promise<LoadResult> {
   }
 }
 
-/** Atomically write settings. Returns the backup path when an existing malformed file was preserved. */
 export async function saveConfig(path: string, config: StatusLineConfig, options: { backupExisting?: boolean } = {}): Promise<string | undefined> {
   const validated = validateConfig(config);
   await mkdir(dirname(path), { recursive: true });
@@ -187,10 +181,6 @@ export async function saveConfig(path: string, config: StatusLineConfig, options
   return backup;
 }
 
-/**
- * Items in display order, including extension keys that are currently set but not yet listed.
- * New keys are appended to row 2 and enabled according to `showNewExtensionStatuses`.
- */
 export function resolveItems(config: StatusLineConfig, extensionKeys: Iterable<string>): StatusLineItem[] {
   const items = config.items.map(item => ({ ...item }));
   const known = new Set(items.map(item => item.id));

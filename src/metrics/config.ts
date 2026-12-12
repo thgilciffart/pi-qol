@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { sanitizeInline } from '../status-line/sanitize.ts';
 
 export const STAT_LABELS = {
-  input: 'Turn input tokens (estimate)',
+  input: 'Input tokens (estimate)',
   output: 'Output tokens',
   tps: 'Tokens per second',
   ttft: 'Time to first token',
@@ -39,10 +39,10 @@ export function loadMetricsConfig(path: string): MetricsConfig {
   const defaults = defaultMetricsConfig();
   const items: MetricItem[] = [];
   if (saved.items !== undefined) {
-    if (!Array.isArray(saved.items)) throw new Error('Expected "items" to be an array.');
+    if (!Array.isArray(saved.items)) throw new Error('"items" must be an array.');
     for (const item of saved.items) {
       if (!item || !STAT_IDS.includes(item.id) || typeof item.enabled !== 'boolean' || items.some(previous => previous.id === item.id)) {
-        throw new Error('Each item must have a unique stat ID and an enabled switch.');
+        throw new Error('Each item needs a unique "id" and a boolean "enabled".');
       }
       items.push({ id: item.id, enabled: item.enabled });
     }
@@ -50,7 +50,7 @@ export function loadMetricsConfig(path: string): MetricsConfig {
   const separator = saved.separator === undefined ? defaults.separator : saved.separator;
   const separatorText = typeof separator?.text === 'string' ? sanitizeInline(separator.text, false) : '';
   if (typeof separator?.enabled !== 'boolean' || !separatorText) {
-    throw new Error('The separator needs an enabled switch and nonempty text.');
+    throw new Error('"separator" needs a boolean "enabled" and non-empty "text".');
   }
   return {
     items: [...items, ...defaults.items.filter(item => !items.some(savedItem => savedItem.id === item.id))],

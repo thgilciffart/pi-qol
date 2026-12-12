@@ -5,6 +5,8 @@ import betterExport from './src/export/index.ts';
 import metrics from './src/metrics.ts';
 import goal from './src/goal.ts';
 import threads from './src/threads.ts';
+import navigator from './src/navigator.ts';
+import trim from './src/trim.ts';
 import autoName from './src/auto-name.ts';
 import continueTurn from './src/continue.ts';
 import thinking from './src/thinking.ts';
@@ -23,6 +25,8 @@ const MODULES: Record<FeatureId, (pi: ExtensionAPI) => void> = {
   metrics,
   goal,
   threads,
+  navigator,
+  trim,
   'auto-name': autoName,
   continue: continueTurn,
   thinking,
@@ -33,16 +37,10 @@ const MODULES: Record<FeatureId, (pi: ExtensionAPI) => void> = {
 };
 
 export interface QolExtensionOptions {
-  /** Settings file choosing the enabled features. Defaults to `<agent dir>/pi-qol/qol.json`. */
   configPath?: string;
 }
 
-/**
- * Register the enabled bundled features. Features disabled in the settings
- * file are never registered, so their commands, tools, events, and shortcuts
- * genuinely disappear. The /qol command itself is always registered and
- * reports a malformed settings file once per session.
- */
+/** Disabled features never register. /qol always registers. */
 export default function qol(pi: ExtensionAPI, options: QolExtensionOptions = {}): void {
   const configPath = options.configPath ?? join(getAgentDir(), 'pi-qol', 'qol.json');
   const loaded = loadQolConfigSync(configPath);

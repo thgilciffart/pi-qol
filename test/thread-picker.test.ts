@@ -57,7 +57,7 @@ test('space and enter toggle the current thread and advance the cursor', () => {
 test('ctrl+d asks before deletion, n returns, and enter confirms the selected set', async () => {
   const h = fixture();
   h.picker.handleInput(' '); h.picker.handleInput('\r'); h.picker.handleInput('\x04');
-  expect(h.text()).toContain('Permanently delete 2 threads?'); expect(h.deletions).toEqual([]);
+  expect(h.text()).toContain('Delete 2 threads?'); expect(h.deletions).toEqual([]);
   h.picker.handleInput('n'); expect(h.text()).toContain('2 selected');
   h.picker.handleInput('\x04'); h.picker.handleInput('\r'); await tick();
   expect(h.deletions[0].map(s => s.id)).toEqual(['a', 'b']);
@@ -66,7 +66,7 @@ test('ctrl+d asks before deletion, n returns, and enter confirms the selected se
 
 test('ctrl+d without a selection asks about the focused thread', () => {
   const h = fixture(); h.picker.handleInput(DOWN); h.picker.handleInput('\x04');
-  expect(h.text()).toContain('Permanently delete 1 thread?');
+  expect(h.text()).toContain('Delete 1 thread?');
   expect(h.text()).toContain('Thread b'); expect(h.deletions).toEqual([]);
 });
 
@@ -235,7 +235,7 @@ test('group headings are skipped during selection, and grouping preserves deleti
   h.picker.handleInput(CTRL_G);
   expect(h.text()).toMatch(/› \[ \].*Thread b/);
   h.picker.handleInput('\r'); h.picker.handleInput('\x04');
-  expect(h.text()).toContain('Permanently delete 2 threads?');
+  expect(h.text()).toContain('Delete 2 threads?');
   h.picker.handleInput('\r'); await tick();
   expect(h.deletions[0].map(s => s.id)).toEqual(['a', 'b']);
 });
@@ -394,7 +394,7 @@ test('the header keeps the title left and shows scope, grouping, sort, and selec
   expect(header()).toMatch(/○ Current project \| ◉ All {2}Group: Project {2}Sort: Ascending {2}1 selected$/);
   h.picker.handleInput('\x04');
   expect(header()).toContain('Delete threads (All projects)');
-  expect(h.text()).toContain('Permanently delete 1 thread?');
+  expect(h.text()).toContain('Delete 1 thread?');
 });
 
 test('narrow headers move state to its own line, drop trailing state, and keep the list within the row budget', () => {
@@ -473,7 +473,7 @@ test('open mode sends space, ctrl+a, and ctrl+d to the search box instead of sel
   expect(plain()).toContain('> b w'); expect(threadOrder(h.text())).toEqual(['b']);
   // Ctrl+A moves the search cursor to the start, and Ctrl+D deletes the character after it.
   h.picker.handleInput('\x01'); h.picker.handleInput('\x04');
-  expect(plain()).not.toMatch(/Permanently delete|selected|\[x\]/);
+  expect(plain()).not.toMatch(/cannot be undone|selected|\[x\]/);
   expect(plain()).toContain('>  w');
   expect(h.opened).toEqual([]);
 });

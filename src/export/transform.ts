@@ -5,10 +5,7 @@ import type { ExportOptions } from './options.ts';
 import { redactSession, reviewRedactions } from './redact.ts';
 import { conversationOnly, readSessionData, writeSessionData } from './session.ts';
 
-/**
- * Apply --conversation and --redact to Pi's native HTML, then add math and print support.
- * Returns undefined when the user cancels the redaction preview.
- */
+/** Returns undefined when the user cancels the redaction preview. */
 export async function transformHtml(html: string, options: ExportOptions, ctx: ExtensionCommandContext): Promise<string | undefined> {
   if (options.conversation || options.redact) {
     let data = readSessionData(html);

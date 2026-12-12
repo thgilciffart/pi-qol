@@ -3,11 +3,10 @@ import type { AssistantMessage } from '@earendil-works/pi-ai';
 import * as PiAgent from '@earendil-works/pi-coding-agent';
 import { getMarkdownTheme, type Theme, type ToolRenderers } from '@earendil-works/pi-coding-agent';
 import * as PiTui from '@earendil-works/pi-tui';
-import { Container, Markdown, matchesKey, Text, truncateToWidth, visibleWidth,
+import { Container, Input, Markdown, matchesKey, Text, truncateToWidth, visibleWidth,
   type Component, type Focusable, type TUI, type TuiMouseEvent, type TuiMouseEventResult } from '@earendil-works/pi-tui';
 
-// Optional Pi APIs are read from the module namespace. A missing export is `undefined` there,
-// so another Pi version disables the feature instead of failing to load the extension.
+// Missing exports read as undefined here, so another Pi version disables a feature instead of failing to load.
 const agent: Partial<typeof PiAgent> = PiAgent;
 const tuiApi: Partial<typeof PiTui> = PiTui;
 
@@ -15,7 +14,7 @@ type ImageBlock = { type: 'image'; mimeType: string; data: string };
 type ResultBlock = { type: string; text?: string; data?: string; mimeType?: string };
 export type ToolResultView = { content: ResultBlock[]; details?: unknown; isError: boolean; durationMs?: number };
 
-/** One saved message, prepared for display. Strings are free of terminal controls and images carry no data. */
+/** Strings are free of terminal controls, and images carry no data. */
 export type TranscriptItem =
   | { kind: 'user'; text: string }
   | { kind: 'assistant'; message: AssistantMessage }
@@ -39,14 +38,60 @@ export interface Transcript {
 
 const ESCAPES = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[P^_X][^\x1b]*(?:\x1b\\)?|[@-Z\\-_])|\x9b[0-?]*[ -/]*[@-~]/g;
 
-/** Remove terminal escape sequences and control characters other than newlines. */
 export function cleanText(value: string): string {
   return value.replace(ESCAPES, '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, '');
 }
 
+export interface TranscriptMatch { row: number; start: number; end: number }
+
+export function findMatches(rows: readonly string[], query: string): TranscriptMatch[] {
+  if (!query) return [];
+  const sensitive = query !== query.toLocaleLowerCase();
+  const needle = sensitive ? query : query.toLocaleLowerCase();
+  const matches: TranscriptMatch[] = [];
+  rows.forEach((row, index) => {
+    const plain = row.replace(ESCAPES, '');
+    const haystack = sensitive ? plain : plain.toLocaleLowerCase();
+    // Lower-casing changes the length of a few characters, and then positions would not map back.
+    if (haystack.length !== plain.length) return;
+    for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + needle.length)) {
+      matches.push({ row: index, start: at, end: at + needle.length });
+    }
+  });
+  return matches;
+}
+
+const SGR = /^\x1b\[[0-9;:]*m$/;
+
+export function highlightRow(row: string, ranges: readonly { start: number; end: number; on: string; off: string }[]): string {
+  if (!ranges.length) return row;
+  const escape = new RegExp(ESCAPES.source, 'y');
+  let out = '', visible = 0, index = 0;
+  let active: typeof ranges[number] | undefined;
+  const open = () => { const range = ranges.find(candidate => candidate.start === visible); if (range) { active = range; out += range.on; } };
+  const close = () => { if (active && active.end === visible) { out += active.off; active = undefined; } };
+  open();
+  while (index < row.length) {
+    escape.lastIndex = index;
+    const code = escape.exec(row);
+    if (code) {
+      out += code[0];
+      index += code[0].length;
+      // Reapply the highlight so a reset inside the range does not end it.
+      if (active && SGR.test(code[0])) out += active.on;
+      continue;
+    }
+    out += row[index++];
+    visible++;
+    close();
+    open();
+  }
+  if (active) out += active.off;
+  return out;
+}
+
 const oneLine = (value: string) => cleanText(value).replace(/\s+/g, ' ').trim();
 
-/** Deep-copy saved JSON with clean strings and keys. Image blocks keep their MIME type and lose their data. */
 function scrub(value: unknown, depth = 0): unknown {
   if (typeof value === 'string') return cleanText(value);
   if (value === null || typeof value !== 'object') return value;
@@ -72,10 +117,7 @@ function contentText(content: unknown): string {
     : JSON.stringify(block, null, 2)).filter(Boolean).join('\n');
 }
 
-/**
- * Readable text for a saved system message. Pi stores the prompt as `content` or, in
- * current session versions, as named `sections`. Both render as text, never as JSON.
- */
+// Newer Pi sessions store the system prompt as named `sections` instead of `content`.
 function systemText(message: Record<string, unknown>): string {
   const content = contentText(message.content);
   if (content) return content;
@@ -92,41 +134,35 @@ function resultBlocks(content: unknown): ResultBlock[] {
 
 const ASSISTANT_BLOCKS = new Set(['text', 'thinking', 'toolCall']);
 
-/**
- * Read a saved session file. Every message entry is kept, in file order: user and assistant
- * messages, thinking, tool calls with their results, shell commands, extension messages, and
- * summaries. Invalid JSON lines are counted and skipped. Session metadata entries are not messages.
- */
 export async function readTranscript(path: string): Promise<Transcript> {
-  const lines = (await readFile(path, 'utf8')).split('\n');
+  const entries: unknown[] = [];
+  let skipped = 0;
+  for (const line of (await readFile(path, 'utf8')).split('\n')) {
+    if (!line.trim()) continue;
+    try { entries.push(JSON.parse(line)); } catch { skipped++; }
+  }
+  return { ...transcriptFromEntries(entries), skipped };
+}
+
+export interface TranscriptEntryOptions {
+  /** Drop what Pi hides in the chat. */
+  visibleOnly?: boolean;
+}
+
+const ROLE_OF_ENTRY: Record<string, string> = { custom_message: 'custom', compaction: 'compactionSummary', branch_summary: 'branchSummary' };
+
+export function transcriptFromEntries(entries: readonly unknown[], options: TranscriptEntryOptions = {}): Transcript {
   const items: TranscriptItem[] = [];
   const tools = new Map<string, Extract<TranscriptItem, { kind: 'tool' }>>();
-  let skipped = 0, messages = 0;
-  for (const line of lines) {
-    if (!line.trim()) continue;
-    let entry: Record<string, unknown>;
-    try { entry = record(scrub(JSON.parse(line))); } catch { skipped++; continue; }
+  let messages = 0;
+  for (const raw of entries) {
+    const entry = record(scrub(raw));
     const timestamp = Date.parse(text(entry.timestamp)) || 0;
-    if (entry.type === 'custom_message') {
-      messages++;
-      items.push({ kind: 'custom', customType: text(entry.customType, 'custom'), content: entry.content as never ?? '',
-        display: entry.display !== false, details: entry.details, timestamp });
-      continue;
-    }
-    if (entry.type === 'compaction') {
-      messages++;
-      items.push({ kind: 'compaction', summary: text(entry.summary), tokensBefore: number(entry.tokensBefore, 0), timestamp });
-      continue;
-    }
-    if (entry.type === 'branch_summary') {
-      messages++;
-      items.push({ kind: 'branch', summary: text(entry.summary), fromId: text(entry.fromId) || null, timestamp });
-      continue;
-    }
-    if (entry.type !== 'message') continue;
+    const entryRole = ROLE_OF_ENTRY[text(entry.type)];
+    if (entry.type !== 'message' && !entryRole) continue;
     messages++;
-    const message = record(entry.message);
-    const role = text(message.role, 'unknown');
+    const message = entryRole ? entry : record(entry.message);
+    const role = entryRole ?? text(message.role, 'unknown');
     if (role === 'user') {
       items.push({ kind: 'user', text: contentText(message.content) });
     } else if (role === 'assistant') {
@@ -168,20 +204,21 @@ export async function readTranscript(path: string): Promise<Transcript> {
       items.push({ kind: 'other', label: role, text: contentText(message.content) || JSON.stringify(message, null, 2) });
     }
   }
-  return { items, messages, skipped };
+  const shown = options.visibleOnly
+    ? items.filter(item => item.kind !== 'system' && !(item.kind === 'custom' && !item.display)) : items;
+  return { items: shown, messages, skipped: 0 };
 }
 
-/** Pi's fullscreen renderer has no public getter for its layout root. Accept the field only when it is a component. */
+// Pi's fullscreen renderer has no public getter for its layout root.
 function layoutRoot(tui: TUI): Component | undefined {
   if (typeof tuiApi.isViewportTUI !== 'function' || !tuiApi.isViewportTUI(tui) || typeof tui.setLayoutRoot !== 'function') return undefined;
   const root = (tui as unknown as { layoutRoot?: unknown }).layoutRoot;
   return root && typeof (root as Component).render === 'function' ? root as Component : undefined;
 }
 
-/** Whether this renderer lets the transcript replace the whole screen while it has focus. */
 export function canTakeOverScreen(tui: TUI): boolean { return !!layoutRoot(tui); }
 
-/** Layout root that draws the transcript across the fullscreen viewport. It contains the viewer so Pi's focus checks still find it. */
+/** Contains the viewer so Pi's focus checks still find it. */
 class TranscriptScreen extends Container {
   constructor(private viewer: ThreadTranscript, private draw: (width: number) => string[]) { super(); this.children.push(viewer); }
   override render(width: number): string[] { return this.draw(width); }
@@ -196,7 +233,6 @@ type Expandable = Component & { setExpanded?(expanded: boolean): void };
 type Body = { component?: Expandable; native: boolean; width: number; expanded: boolean; rows: string[] };
 type ScreenViewport = TUI & { setLayoutRoot(component: Component | undefined): void };
 
-/** Built-in tool definitions supply Pi's own call and result renderers. Only the renderers are passed on. */
 const BUILT_IN_TOOLS: Record<string, keyof typeof PiAgent> = {
   read: 'createReadToolDefinition', bash: 'createBashToolDefinition', edit: 'createEditToolDefinition',
   write: 'createWriteToolDefinition', grep: 'createGrepToolDefinition', find: 'createFindToolDefinition',
@@ -208,16 +244,22 @@ export interface ThreadTranscriptOptions {
   transcript: Transcript;
   theme: Theme;
   tui: TUI;
-  /** Working directory of the saved thread, used by tool renderers to shorten paths. */
+  /** Tool renderers shorten paths relative to this. */
   cwd: string;
   done: () => void;
   /** Rows available outside fullscreen takeover. */
   rows?: () => number;
+  startAtEnd?: boolean;
+  search?: string;
+  heading?: string;
+  description?: string;
 }
 
-/** A read-only transcript of a saved thread, drawn with Pi's own message components. */
+const MATCH_ON = '\x1b[7m', MATCH_OFF = '\x1b[27m';
+const OTHER_ON = '\x1b[4m', OTHER_OFF = '\x1b[24m';
+
 export class ThreadTranscript implements Component, Focusable {
-  /** Pi 1.5 and later send Page Up, Page Down, and other viewport keys to this component instead of the parent transcript. */
+  /** Pi 1.5+ sends Page Up, Page Down, and other viewport keys here instead of to the parent. */
   readonly capturesViewportInput = true;
   private hasFocus = true;
   private screen?: { tui: ScreenViewport; root: TranscriptScreen; previous?: Component };
@@ -229,8 +271,23 @@ export class ThreadTranscript implements Component, Focusable {
   private closed = false;
   private bodies: (Body | undefined)[] = [];
   private renderers = new Map<string, ToolRenderers | undefined>();
+  /** First rendered row of each item, from the last render. */
+  private starts: number[] = [];
+  private searchBox = new Input();
+  private searching = false;
+  private query = '';
+  private matches: TranscriptMatch[] = [];
+  private matchIndex = -1;
+  private matchKey = '';
+  /** After the query changes, select the first hit at or below this row. */
+  private seekFrom?: number;
 
-  constructor(private options: ThreadTranscriptOptions) {}
+  constructor(private options: ThreadTranscriptOptions) {
+    if (options.startAtEnd) this.offset = Number.MAX_SAFE_INTEGER;
+    if (options.search !== undefined) this.startSearch(options.search);
+  }
+
+  get isSearching(): boolean { return this.searching; }
 
   get focused(): boolean { return this.hasFocus; }
   set focused(value: boolean) {
@@ -240,11 +297,7 @@ export class ThreadTranscript implements Component, Focusable {
     if (!this.disposed) this.options.tui.requestRender();
   }
 
-  /**
-   * On Pi's fullscreen renderer, show the transcript as the whole screen while it has keyboard focus.
-   * Pi keeps the dialog stack, focus, and the parent draft. When another dialog takes focus, or the
-   * transcript closes, the parent layout returns. Returns false when the renderer cannot do this.
-   */
+  /** On Pi's fullscreen renderer, fill the screen while focused. Returns false on other renderers. */
   takeOverScreen(tui: TUI): boolean {
     if (this.disposed || !layoutRoot(tui)) return false;
     this.screen = { tui: tui as ScreenViewport, root: new TranscriptScreen(this, width => this.renderView(width, tui.terminal.rows)) };
@@ -266,7 +319,7 @@ export class ThreadTranscript implements Component, Focusable {
     }
   }
 
-  /** The wheel scrolls the transcript. Other mouse events stay with Pi for text selection and copying. */
+  /** Other mouse events stay with Pi for text selection. */
   handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
     if (this.disposed || !this.hasFocus || event.type !== 'wheel' || !event.wheelDelta) return undefined;
     this.scroll(event.wheelDelta);
@@ -274,6 +327,54 @@ export class ThreadTranscript implements Component, Focusable {
   }
 
   private scroll(lines: number): void { this.offset = Math.max(0, Math.min(this.maxOffset, this.offset + lines)); }
+
+  private startSearch(query = this.query): void {
+    this.searching = true;
+    this.searchBox.focused = true;
+    this.searchBox.setValue(query);
+    this.setQuery(query);
+  }
+
+  private setQuery(query: string): void {
+    if (query === this.query) return;
+    this.query = query;
+    this.seekFrom = Math.min(this.offset, this.maxOffset);
+  }
+
+  private reveal(row: number): void {
+    if (row >= this.offset && row < this.offset + this.viewportHeight) return;
+    this.offset = Math.max(0, Math.min(this.maxOffset, row - Math.floor(this.viewportHeight / 3)));
+  }
+
+  private stepMatch(direction: 1 | -1): void {
+    if (!this.matches.length) return;
+    const count = this.matches.length;
+    this.matchIndex = this.matchIndex < 0 ? (direction > 0 ? 0 : count - 1) : (this.matchIndex + direction + count) % count;
+    this.reveal(this.matches[this.matchIndex]!.row);
+  }
+
+  private userRows(): number[] {
+    return this.options.transcript.items.flatMap((item, index) => item.kind === 'user' && this.starts[index] !== undefined ? [this.starts[index]!] : []);
+  }
+
+  private stepUser(direction: 1 | -1): void {
+    const rows = this.userRows();
+    const top = Math.min(this.offset, this.maxOffset);
+    const target = direction > 0 ? rows.find(row => row > top) : rows.findLast(row => row < top);
+    this.offset = target ?? (direction > 0 ? this.maxOffset : 0);
+  }
+
+  private searchInput(data: string): void {
+    if (matchesKey(data, 'escape') || matchesKey(data, 'enter')) {
+      this.searching = false;
+      this.searchBox.focused = false;
+    } else if (matchesKey(data, 'down') || matchesKey(data, 'ctrl+n') || matchesKey(data, 'ctrl+f')) this.stepMatch(1);
+    else if (matchesKey(data, 'up') || matchesKey(data, 'ctrl+p')) this.stepMatch(-1);
+    else {
+      this.searchBox.handleInput(data);
+      this.setQuery(this.searchBox.getValue());
+    }
+  }
 
   private close(): void {
     if (this.closed) return;
@@ -283,9 +384,21 @@ export class ThreadTranscript implements Component, Focusable {
 
   handleInput(data: string): void {
     if (this.disposed) return;
-    if (matchesKey(data, 'escape') || matchesKey(data, 'ctrl+t') || matchesKey(data, 'ctrl+c') || data === 'q') { this.close(); return; }
+    if (matchesKey(data, 'ctrl+c')) { this.close(); return; }
+    if (this.searching) { this.searchInput(data); this.options.tui.requestRender(); return; }
+    if (matchesKey(data, 'escape') && this.query) {
+      this.query = ''; this.searchBox.setValue(''); this.matches = []; this.matchIndex = -1;
+      this.options.tui.requestRender();
+      return;
+    }
+    if (matchesKey(data, 'escape') || matchesKey(data, 'ctrl+t') || data === 'q') { this.close(); return; }
     const page = Math.max(1, this.viewportHeight - 1);
-    if (matchesKey(data, 'up')) this.scroll(-1);
+    if (matchesKey(data, 'ctrl+f') || data === '/') this.startSearch();
+    else if (data === 'n') this.stepMatch(1);
+    else if (data === 'N' || matchesKey(data, 'shift+n')) this.stepMatch(-1);
+    else if (matchesKey(data, 'tab') || data === ']') this.stepUser(1);
+    else if (matchesKey(data, 'shift+tab') || data === '[') this.stepUser(-1);
+    else if (matchesKey(data, 'up')) this.scroll(-1);
     else if (matchesKey(data, 'down')) this.scroll(1);
     else if (matchesKey(data, 'pageUp')) this.scroll(-page);
     else if (matchesKey(data, 'pageDown') || matchesKey(data, 'space')) this.scroll(page);
@@ -310,7 +423,6 @@ export class ThreadTranscript implements Component, Focusable {
     return renderers;
   }
 
-  /** Build Pi's component for a saved message, as Pi does when it reloads a session. */
   private nativeComponent(item: TranscriptItem): Expandable | undefined {
     const markdown = getMarkdownTheme();
     switch (item.kind) {
@@ -333,7 +445,7 @@ export class ThreadTranscript implements Component, Focusable {
       }
       case 'custom': return agent.CustomMessageComponent && new agent.CustomMessageComponent({ role: 'custom', customType: item.customType,
         content: item.content as never, display: item.display, details: item.details, timestamp: item.timestamp }, undefined, markdown);
-      // Pi hides system prompts in the chat, so there is no native component; the plain renderer below shows the text.
+      // Pi has no component for system prompts.
       case 'system': return undefined;
       case 'compaction': return agent.CompactionSummaryMessageComponent && new agent.CompactionSummaryMessageComponent({ role: 'compactionSummary',
         summary: item.summary, tokensBefore: item.tokensBefore, timestamp: item.timestamp }, markdown);
@@ -343,7 +455,6 @@ export class ThreadTranscript implements Component, Focusable {
     }
   }
 
-  /** Plain rendering for messages without a Pi component, or when a component fails on this Pi version. */
   private fallback(item: TranscriptItem, width: number): string[] {
     const { theme } = this.options;
     const inner = Math.max(1, width - 4);
@@ -391,7 +502,7 @@ export class ThreadTranscript implements Component, Focusable {
           this.bodies[index] = body;
           return body.rows;
         }
-      } catch { /* Fall back to plain rendering below. */ }
+      } catch { /* Use the plain rendering. */ }
     }
     body = { native: false, width, expanded: this.expanded, rows: this.fallback(item, width) };
     this.bodies[index] = body;
@@ -401,10 +512,12 @@ export class ThreadTranscript implements Component, Focusable {
   private conversation(width: number): string[] {
     const { items, skipped } = this.options.transcript;
     const lines: string[] = [];
+    this.starts = [];
     if (skipped) lines.push(this.options.theme.fg('warning', `  ${skipped} unreadable line${skipped === 1 ? '' : 's'} skipped`), '');
     items.forEach((item, index) => {
       // Pi separates user messages and summaries from the preceding message with one blank row.
       if (index && ['user', 'system', 'compaction', 'branch', 'other'].includes(item.kind)) lines.push('');
+      this.starts[index] = lines.length;
       lines.push(...this.itemRows(index, width));
     });
     if (!items.length) lines.push(this.options.theme.fg('muted', '  No saved messages.'));
@@ -412,8 +525,7 @@ export class ThreadTranscript implements Component, Focusable {
   }
 
   render(width: number): string[] {
-    // While unfocused, render no rows so a dialog above can show. While the transcript owns the
-    // fullscreen layout, the layout root draws it instead of the dialog slot.
+    // Unfocused, render nothing so a dialog above can show. With the screen taken over, the layout root draws it.
     if (width < 1 || !this.hasFocus || this.ownsScreen) return [];
     return this.renderView(width, this.options.rows?.() ?? this.options.tui.terminal.rows);
   }
@@ -423,19 +535,66 @@ export class ThreadTranscript implements Component, Focusable {
     const { theme, transcript } = this.options;
     const rows = Math.max(1, terminalRows);
     const border = theme.fg('borderAccent', '─'.repeat(width));
-    const header = theme.bold(theme.fg('text', truncateToWidth(` Transcript · ${oneLine(this.options.title)}`, width)));
-    const meta = theme.fg('muted', truncateToWidth(` ${transcript.messages} saved message${transcript.messages === 1 ? '' : 's'} · read-only`, width));
-    const hints = theme.fg('muted', truncateToWidth(` ${this.screen ? 'Wheel/' : ''}↑↓ scroll · PgUp/PgDn page · Home/End · Ctrl+O ${this.expanded ? 'collapse' : 'expand'} tools · Esc back`, width));
-    const footer = [border, hints].slice(-Math.max(1, rows - 1));
-    const top = [header, meta, border].slice(0, Math.max(0, rows - footer.length - 1));
-    const height = Math.max(0, rows - top.length - footer.length);
+    const heading = this.options.heading ?? 'Transcript';
+    const header = theme.bold(theme.fg('text', truncateToWidth(` ${heading} · ${oneLine(this.options.title)}`, width)));
     const body = this.conversation(width);
-    this.viewportHeight = height;
+    const footerSize = Math.min(this.searching ? 3 : 2, Math.max(1, rows - 1));
+    const topSize = Math.min(3, Math.max(0, rows - footerSize - 1));
+    const height = Math.max(0, rows - topSize - footerSize);
+    this.viewportHeight = Math.max(1, height);
     this.maxOffset = Math.max(0, body.length - height);
     this.offset = Math.min(this.offset, this.maxOffset);
-    const content = body.slice(this.offset, this.offset + height);
+    this.updateMatches(body, width);
+    const users = this.userRows();
+    const position = users.filter(row => row <= this.offset).length;
+    const description = this.options.description ?? `${transcript.messages} saved message${transcript.messages === 1 ? '' : 's'} · read-only`;
+    const where = users.length ? ` · user message ${Math.max(1, position)}/${users.length}` : '';
+    const meta = theme.fg('muted', truncateToWidth(` ${description}${where}`, width));
+    const top = [header, meta, border].slice(0, topSize);
+    const footer = [border, ...this.footerRows(width)].slice(-footerSize);
+    const content = body.slice(this.offset, this.offset + height).map((line, index) => this.highlight(line, this.offset + index));
     while (content.length < height) content.push('');
     return [...top, ...content, ...footer].slice(0, rows).map(line => visibleWidth(line) > width ? truncateToWidth(line, width) : line);
+  }
+
+  private footerRows(width: number): string[] {
+    const { theme } = this.options;
+    const count = this.query ? (this.matches.length ? `${this.matchIndex + 1}/${this.matches.length}` : 'no matches') : '';
+    if (this.searching) {
+      const label = ' Find ';
+      const status = count ? `  ${count}` : '';
+      const field = this.searchBox.render(Math.max(1, width - visibleWidth(label) - visibleWidth(status)))[0] ?? '';
+      return [theme.fg('accent', label) + field + theme.fg('muted', status),
+        theme.fg('muted', truncateToWidth(' ↑↓ matches · Enter or Esc done', width))];
+    }
+    const search = this.query ? `n/N match ${count}` : 'Ctrl+F find';
+    return [theme.fg('muted', truncateToWidth(` ${this.screen ? 'Wheel/' : ''}↑↓ scroll · Tab/⇧Tab your messages · ${search} · `
+      + `Ctrl+O ${this.expanded ? 'collapse' : 'expand'} tools · Esc ${this.query ? 'clear' : 'back'}`, width))];
+  }
+
+  private updateMatches(body: string[], width: number): void {
+    const key = `${width}\u0000${this.expanded}\u0000${body.length}\u0000${this.query}`;
+    if (key !== this.matchKey) {
+      const current = this.matches[this.matchIndex];
+      this.matchKey = key;
+      this.matches = findMatches(body, this.query);
+      this.matchIndex = current ? this.matches.findIndex(match => match.row >= current.row) : -1;
+      if (this.matchIndex < 0 && this.matches.length && current) this.matchIndex = this.matches.length - 1;
+    }
+    if (this.seekFrom === undefined) return;
+    const from = this.seekFrom;
+    this.seekFrom = undefined;
+    if (!this.matches.length) { this.matchIndex = -1; return; }
+    const next = this.matches.findIndex(match => match.row >= from);
+    this.matchIndex = next < 0 ? 0 : next;
+    this.reveal(this.matches[this.matchIndex]!.row);
+  }
+
+  private highlight(line: string, row: number): string {
+    if (!this.matches.length) return line;
+    const ranges = this.matches.flatMap((match, index) => match.row !== row ? [] : [{ start: match.start, end: match.end,
+      on: index === this.matchIndex ? MATCH_ON : OTHER_ON, off: index === this.matchIndex ? MATCH_OFF : OTHER_OFF }]);
+    return highlightRow(line, ranges);
   }
 
   invalidate(): void {
@@ -452,10 +611,7 @@ export class ThreadTranscript implements Component, Focusable {
 
 type Hosted = Component & Partial<Focusable> & { dispose?(): void };
 
-/**
- * Shows the transcript in place of the picker in the same dialog slot. Pi 1.3 restores the editor,
- * not the picker, when a nested inline dialog closes, so the inline fallback swaps components here.
- */
+/** Swaps the picker for a transcript in one dialog slot. Pi 1.3 restores the editor, not the picker, when a nested dialog closes. */
 export class TranscriptHost implements Component, Focusable {
   private view?: ThreadTranscript;
   private closeView?: () => void;
@@ -472,7 +628,6 @@ export class TranscriptHost implements Component, Focusable {
   get capturesViewportInput(): boolean { return !!this.view; }
   get showingTranscript(): boolean { return !!this.view; }
 
-  /** Show a transcript until it closes. The picker keeps its state underneath. */
   open(create: (close: () => void) => ThreadTranscript): Promise<void> {
     if (this.view || this.disposed) return Promise.resolve();
     return new Promise(resolve => {

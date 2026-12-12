@@ -49,11 +49,11 @@ describe('qol editor layout', () => {
     const text = h.text();
     expect(text).toContain('pi-qol');
     expect(text).toContain('Saved');
-    expect(text).toContain('Bundled features: 12 of 12 on');
+    expect(text).toContain('14 of 14 features on');
     for (const domain of DOMAINS) expect(text).toContain(domain.label);
-    expect(text).toContain('[x] Thread management');
-    expect(text).toContain('/open, /delete, /delete-threads pickers');
-    expect(text).toContain('⚙ Automatic naming settings…');
+    expect(text).toContain('[x] Thread pickers');
+    expect(text).toContain('/open, /delete, /delete-threads');
+    expect(text).toContain('⚙ Auto-name settings…');
     expect(text).toContain('Enter opens /auto-name');
     expect(text).toContain('Tab');
     expect(text).toContain('Space');
@@ -65,15 +65,15 @@ describe('qol editor layout', () => {
   test('marks the active tab and its enabled count', () => {
     const h = mount({ draft: { ...allOn(), ephemeral: false } });
     const bar = h.editor.render(100).map(strip).find(line => line.includes('Threads'))!;
-    expect(bar).toContain('Threads 2/3');
+    expect(bar).toContain('Threads 4/5');
     expect(bar).toContain('Agent 4/4');
-    expect(h.text()).toContain('Bundled features: 11 of 12 on');
+    expect(h.text()).toContain('13 of 14 features on');
   });
 
   test('shows the load error warning when the stored file is malformed', () => {
     const h = mount({ loadError: 'pi-qol settings: invalid JSON (Unexpected token).' });
-    expect(h.text(140)).toContain('Settings file problem:');
-    expect(h.text(140)).toContain('Editing defaults; saving keeps a backup');
+    expect(h.text(140)).toContain('Bad settings file:');
+    expect(h.text(140)).toContain('Saving backs it up');
   });
 
   test('every line fits the width at narrow and wide sizes', () => {
@@ -102,16 +102,16 @@ describe('qol editor layout', () => {
 describe('qol editor tab and cursor keys', () => {
   test('Tab and Shift+Tab cycle the domain tabs', () => {
     const h = mount();
-    expect(h.text()).toContain('Thread management');
+    expect(h.text()).toContain('Thread pickers');
     h.press(TAB);
     expect(h.text()).toContain('[x] Goals');
-    expect(h.text()).not.toContain('Thread management');
+    expect(h.text()).not.toContain('Thread pickers');
     h.press(TAB);
     expect(h.text()).toContain('[x] Status line');
     h.press(TAB);
     expect(h.text()).toContain('[x] HTML export');
     h.press(TAB);
-    expect(h.text()).toContain('Thread management');
+    expect(h.text()).toContain('Thread pickers');
     h.press(SHIFT_TAB);
     expect(h.text()).toContain('[x] HTML export');
   });
@@ -127,15 +127,15 @@ describe('qol editor tab and cursor keys', () => {
   test('Up and Down move within the tab and wrap around', () => {
     const h = mount();
     const selected = () => h.editor.render(100).map(strip).find(line => line.includes('❯'))!;
-    expect(selected()).toContain('Thread management');
+    expect(selected()).toContain('Thread pickers');
     h.press(DOWN);
-    expect(selected()).toContain('Automatic naming');
+    expect(selected()).toContain('Auto-name');
     h.press(UP);
-    expect(selected()).toContain('Thread management');
+    expect(selected()).toContain('Thread pickers');
     h.press(UP);
     expect(selected()).toContain('Ephemeral chats');
     h.press(DOWN);
-    expect(selected()).toContain('Thread management');
+    expect(selected()).toContain('Thread pickers');
   });
 });
 
@@ -143,13 +143,13 @@ describe('qol editor toggles, edits, saves, and cancels', () => {
   test('Space and Enter toggle a feature and mark the draft dirty', () => {
     const h = mount();
     h.press(' ');
-    expect(h.text()).toContain('[ ] Thread management');
+    expect(h.text()).toContain('[ ] Thread pickers');
     expect(h.text()).toContain('Unsaved changes');
     h.press(' ');
-    expect(h.text()).toContain('[x] Thread management');
+    expect(h.text()).toContain('[x] Thread pickers');
     expect(h.text()).not.toContain('Unsaved changes');
     h.press(DOWN, ENTER);
-    expect(h.text()).toContain('[ ] Automatic naming');
+    expect(h.text()).toContain('[ ] Auto-name');
     expect(h.renders()).toBe(4);
   });
 
@@ -197,18 +197,18 @@ describe('qol editor toggles, edits, saves, and cancels', () => {
 
   test('settings rows for disabled features explain instead of editing', () => {
     const h = mount({ settingsAvailable: () => false });
-    expect(h.text()).toContain('available when the feature is enabled');
+    expect(h.text()).toContain('turn on and save to use');
     h.press(DOWN, DOWN, ENTER);
     expect(h.result()).toBe('pending');
     expect(h.renders()).toBe(3);
-    expect(h.text()).toContain('settings open when the feature is enabled and reloaded');
+    expect(h.text()).toContain('settings open after you turn it on and save');
   });
 
   test('Space on a settings row points at Enter and the toggle row', () => {
     const h = mount();
     h.press(DOWN, DOWN, ' ');
     expect(h.result()).toBe('pending');
-    expect(h.text()).toContain('Press Enter to open the Automatic naming settings');
+    expect(h.text()).toContain('Press Enter to open settings.');
   });
 
   test('toggles stay with their domain when switching tabs', () => {
@@ -218,8 +218,8 @@ describe('qol editor toggles, edits, saves, and cancels', () => {
     expect(text).toContain('[ ] Goals');
     expect(text).toContain('Agent 3/4');
     h.press(LEFT);
-    expect(h.text()).toContain('[ ] Thread management');
-    expect(h.text()).toContain('Threads 2/3');
+    expect(h.text()).toContain('[ ] Thread pickers');
+    expect(h.text()).toContain('Threads 4/5');
     h.press(RIGHT, 's');
     const result = h.result() as Extract<QolEditorResult, { kind: 'save' }>;
     expect(result.features['threads']).toBe(false);

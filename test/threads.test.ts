@@ -76,7 +76,7 @@ test('bulk deletion toggles selection, preserves the current thread, and cancels
     await h.run('delete-threads', 'other');
     await expect(readFile(other.getSessionFile()!)).rejects.toThrow();
     expect(await readFile(file, 'utf8')).toContain('current');
-    expect(h.notifications[0]).toBe('Deleted 1 saved thread.');
+    expect(h.notifications[0]).toBe('Deleted 1 thread.');
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -95,8 +95,8 @@ test('deleting an empty chat discards it without reporting a missing session fil
     const h = harness(manager);
     await h.run('delete');
     expect(h.newSessions).toBe(1);
-    expect(h.prompts).toEqual(['Discard this unsaved chat and start a new one?']);
-    expect(h.notifications).toEqual(['Discarded the unsaved chat.']);
+    expect(h.prompts).toEqual(['This chat is not saved.']);
+    expect(h.notifications).toEqual(['Chat discarded.']);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -105,7 +105,7 @@ test('file failures are reported without stopping the batch, and paths are dedup
   try {
     const file = join(dir, 'saved.jsonl'); await writeFile(file, 'saved');
     const result = await deleteFiles([join(dir, 'missing'), file, file]);
-    expect(result.deleted).toBe(1); expect(result.failures).toHaveLength(1);
+    expect(result.deleted).toEqual([file]); expect(result.failures).toHaveLength(1);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 

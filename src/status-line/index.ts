@@ -11,11 +11,6 @@ import { StatusData } from './data.ts';
 import { StatusLineEditor } from './editor.ts';
 import { StatusFooter } from './footer.ts';
 
-export interface StatusLineOptions {
-  /** Settings file. Defaults to `<agent dir>/pi-qol/status-line.json`. */
-  configPath?: string;
-}
-
 function canMountFooter(ctx: ExtensionContext): boolean {
   return ctx.hasUI && ctx.mode === 'tui';
 }
@@ -23,12 +18,12 @@ function canMountFooter(ctx: ExtensionContext): boolean {
 function describe(config: StatusLineConfig, path: string): string {
   const shown = config.items.filter(item => item.enabled).map(item => item.id);
   const hidden = config.items.filter(item => !item.enabled && extensionKey(item.id) !== undefined).length;
-  return `Status line: ${config.enabled ? 'on' : 'off (Pi built-in footer)'}\nColour: ${config.colorMode}` +
+  return `Status line: ${config.enabled ? 'on' : 'off'}\nColour: ${config.colorMode}` +
     `\nModules: ${shown.join(', ') || 'none'}` + (hidden ? `\nHidden extension statuses: ${hidden}` : '') +
     `\nNew extension statuses: ${config.showNewExtensionStatuses ? 'shown' : 'hidden'}\nSettings: ${path}`;
 }
 
-export default function statusLine(pi: ExtensionAPI, options: StatusLineOptions = {}): void {
+export default function statusLine(pi: ExtensionAPI, options: { configPath?: string } = {}): void {
   const configPath = options.configPath ?? join(getAgentDir(), 'pi-qol', 'status-line.json');
   const data = new StatusData();
   let config = defaultConfig();
@@ -56,13 +51,13 @@ export default function statusLine(pi: ExtensionAPI, options: StatusLineOptions 
   function reportLoadError(ctx: ExtensionContext): void {
     if (!loadError || errorReported || !ctx.hasUI) return;
     errorReported = true;
-    ctx.ui.notify(`${loadError}\nUsing default status line settings. The file was not changed; fix it or run /statusline reset.`, 'warning');
+    ctx.ui.notify(`${loadError}\nUsing defaults. Fix the file or run /statusline reset.`, 'warning');
   }
 
   function apply(ctx: ExtensionContext): void {
     if (!canMountFooter(ctx)) return;
     if (!config.enabled) {
-      // Only remove our own footer, so a footer set by another extension stays in place.
+      // Leave footers set by other extensions alone.
       if (footer) ctx.ui.setFooter(undefined);
       return;
     }
@@ -72,16 +67,16 @@ export default function statusLine(pi: ExtensionAPI, options: StatusLineOptions 
 
   async function persist(update: (latest: StatusLineConfig) => StatusLineConfig, ctx: ExtensionCommandContext,
     expected?: StatusLineConfig): Promise<void> {
-    // Another Pi process or a manual repair may have updated the shared file.
+    // Another Pi process may have changed the file.
     const current = await loadConfig(configPath);
     if (expected && JSON.stringify(current.config) !== JSON.stringify(expected)) {
-      throw new Error('Settings changed while the editor was open. Your saved settings were kept. Open /statusline again to edit the latest layout.');
+      throw new Error('Settings changed while the editor was open. Your changes were not saved.');
     }
     const next = update(cloneConfig(current.config));
     const backup = await saveConfig(configPath, next, { backupExisting: current.status === 'invalid' });
     config = cloneConfig(next);
     loadError = undefined;
-    if (backup) ctx.ui.notify(`Kept a copy of the previous invalid settings at ${backup}.`, 'info');
+    if (backup) ctx.ui.notify(`Backed up the invalid settings to ${backup}.`, 'info');
     apply(ctx);
   }
 
@@ -95,7 +90,7 @@ export default function statusLine(pi: ExtensionAPI, options: StatusLineOptions 
       }, done));
     if (!result) { ctx.ui.notify('Status line changes discarded.', 'info'); return; }
     await persist(() => result, ctx, base);
-    ctx.ui.notify(result.enabled ? 'Status line saved.' : 'Status line saved. The pi-qol footer is disabled.', 'info');
+    ctx.ui.notify(result.enabled ? 'Status line saved.' : 'Status line saved and turned off.', 'info');
   }
 
   async function command(args: string, ctx: ExtensionCommandContext): Promise<void> {
@@ -110,14 +105,14 @@ export default function statusLine(pi: ExtensionAPI, options: StatusLineOptions 
     switch (action.kind) {
       case 'editor':
         if (canMountFooter(ctx)) { apply(ctx); await openEditor(ctx); return; }
-        ctx.ui.notify(`${describe(config, configPath)}\nThe interactive editor needs the terminal UI.`, 'info');
+        ctx.ui.notify(`${describe(config, configPath)}\nThe editor needs the terminal UI.`, 'info');
         return;
       case 'status':
         ctx.ui.notify(describe(config, configPath), 'info');
         return;
       case 'enabled':
         await persist(latest => ({ ...latest, enabled: action.enabled }), ctx);
-        ctx.ui.notify(action.enabled ? 'Status line on.' : 'Status line off. The pi-qol footer is disabled.', 'info');
+        ctx.ui.notify(action.enabled ? 'Status line on.' : 'Status line off.', 'info');
         return;
       case 'color':
         await persist(latest => ({ ...latest, colorMode: action.mode }), ctx);
@@ -126,7 +121,7 @@ export default function statusLine(pi: ExtensionAPI, options: StatusLineOptions 
   }
 
   pi.registerCommand('statusline', {
-    description: 'Use /statusline to configure the pi-qol footer',
+    description: 'Configure the status line',
     getArgumentCompletions: statusLineCompletions,
     handler: async (args, ctx) => {
       try { await command(args, ctx); }
@@ -136,7 +131,6 @@ export default function statusLine(pi: ExtensionAPI, options: StatusLineOptions 
 
   pi.on('session_start', async (_event, ctx) => {
     activeCtx = ctx;
-    // Pi also disposes custom footers when resetting its UI. Cleanup is idempotent.
     footer?.dispose();
     data.invalidate();
     if (!canMountFooter(ctx)) return;

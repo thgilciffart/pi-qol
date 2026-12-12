@@ -10,7 +10,7 @@ export function parseOptions(args: string): ExportOptions {
     else if (/\s/.test(char)) { if (started) tokens.push(token); token = ''; started = false; }
     else { token += char; started = true; }
   }
-  if (quote) throw new Error('Unclosed quote in export arguments.');
+  if (quote) throw new Error('Unclosed quote.');
   if (started) tokens.push(token);
   const options: ExportOptions = { filename: '', conversation: false, redact: false, literals: [] };
   let pathsOnly = false;
@@ -23,9 +23,9 @@ export function parseOptions(args: string): ExportOptions {
     else if (!pathsOnly && value === '--share') { options.conversation = true; options.redact = true; }
     else if (!pathsOnly && value === '--redact-text') {
       const literal = tokens[++i];
-      if (!literal || literal.startsWith('--')) throw new Error('--redact-text needs a non-empty quoted value.');
+      if (!literal || literal.startsWith('--')) throw new Error('--redact-text needs a value.');
       options.literals.push(literal); options.redact = true;
-    } else if (!pathsOnly && value.startsWith('--')) throw new Error(`Unknown export option: ${value}`);
+    } else if (!pathsOnly && value.startsWith('--')) throw new Error(`Unknown option: ${value}`);
     else paths.push(value);
   }
   options.filename = paths.join(' ');

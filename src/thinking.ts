@@ -5,12 +5,12 @@ import { Key } from '@earendil-works/pi-tui';
 export default function thinking(pi: ExtensionAPI): void {
   function cycle(ctx: ExtensionContext, direction: -1 | 1): void {
     if (!ctx.model?.reasoning) {
-      ctx.ui.notify('Current model does not support thinking.', 'info');
+      ctx.ui.notify('This model does not support thinking.', 'info');
       return;
     }
     const levels = getSupportedThinkingLevels(ctx.model);
     if (!levels.length) {
-      ctx.ui.notify('Current model has no available thinking levels.', 'info');
+      ctx.ui.notify('This model has no thinking levels.', 'info');
       return;
     }
     const index = levels.indexOf(pi.getThinkingLevel());

@@ -5,7 +5,6 @@ interface Continuation {
   budgetSummary: boolean;
 }
 
-/** Transient execution state; the Goal itself is persisted separately. */
 export interface GoalRunState {
   clock?: number;
   requestGoalId?: string;

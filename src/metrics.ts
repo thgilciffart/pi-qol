@@ -82,7 +82,7 @@ export default function metrics(pi: ExtensionAPI, options: { configPath?: string
   const configPath = options.configPath ?? join(agentDir, 'pi-qol', 'metrics.json');
   let config = DEFAULT_CONFIG;
   let loadError: string | undefined;
-  // Pi can build transcript components before it emits session_start on reload.
+  // Pi can render transcript rows before session_start on reload.
   try { config = loadMetricsConfig(configPath); }
   catch (error) { loadError = errorMessage(error); }
   let started: number | undefined;
@@ -93,7 +93,7 @@ export default function metrics(pi: ExtensionAPI, options: { configPath?: string
   let outputPad = 1;
 
   function resolveStats(stats: ResponseMetrics, manager = session): ResponseMetrics | undefined {
-    // Hide old statistics attached to tool-call messages when sessions are resumed.
+    // Older sessions attached metrics to tool-call messages. Hide those.
     if (!stats.messageEntryId || !manager) return stats;
     const source = manager.getEntry(stats.messageEntryId);
     if (source?.type !== 'message' || source.message.role !== 'assistant' || !isReply(source.message)) return undefined;
@@ -113,15 +113,14 @@ export default function metrics(pi: ExtensionAPI, options: { configPath?: string
       return stats && new TruncatedText(theme.fg('dim', formatMetrics(stats, config)), outputPad);
     };
     if (session) return text();
-    // Wait for the session context when the host creates the row before session_start.
     return { invalidate() {}, render: width => text()?.render(width) ?? [] };
   });
 
   pi.registerCommand('metrics', {
-    description: 'Configure response metrics, their order, and the separator',
+    description: 'Configure response metrics',
     handler: async (_args, ctx) => {
       if (!ctx.hasUI || ctx.mode !== 'tui') {
-        ctx.ui.notify(`The response metrics editor needs the terminal UI. Settings file: ${configPath}`, 'info');
+        ctx.ui.notify(`The metrics editor needs the terminal UI. Settings: ${configPath}`, 'info');
         return;
       }
       try {
@@ -132,12 +131,12 @@ export default function metrics(pi: ExtensionAPI, options: { configPath?: string
           new MetricsEditor(tui, theme, draft, settings => formatMetrics(sample, settings), done));
         if (!next || JSON.stringify(next) === initial) return;
         if (JSON.stringify(loadMetricsConfig(configPath)) !== initial) {
-          throw new Error('Settings changed while the editor was open. Open /metrics again to edit the latest settings.');
+          throw new Error('Settings changed while the editor was open. Your changes were not saved.');
         }
         await writeJsonAtomic(configPath, next);
         config = next;
         if (!ctx.isIdle() || ctx.hasPendingMessages()) {
-          ctx.ui.notify('Response metrics saved. Run /reload when Pi is idle to update the transcript.', 'info');
+          ctx.ui.notify('Response metrics saved. Run /reload when Pi is idle to apply them.', 'info');
           return;
         }
         ctx.ui.notify('Response metrics saved.', 'info');
@@ -157,7 +156,7 @@ export default function metrics(pi: ExtensionAPI, options: { configPath?: string
     }
     if (ctx.hasUI) {
       ctx.ui.setStatus(METRICS_ENTRY, undefined);
-      if (loadError) ctx.ui.notify(`Response metrics settings at ${configPath}: ${loadError} Using defaults.`, 'warning');
+      if (loadError) ctx.ui.notify(`Response metrics: ${configPath}: ${loadError} Using defaults.`, 'warning');
     }
   });
   pi.on('turn_start', () => {
@@ -197,7 +196,7 @@ export default function metrics(pi: ExtensionAPI, options: { configPath?: string
     }
     started = first = undefined;
   });
-  // Final replies have no tool results. Append after Pi persists the assistant message.
+  // Append on turn_end, after Pi saves the reply.
   pi.on('turn_end', (event, ctx) => {
     if (!pending) return;
     const stats = { ...pending, messageEntryId: event.messageEntryId };

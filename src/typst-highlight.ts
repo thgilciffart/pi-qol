@@ -1,14 +1,7 @@
 import type { Colorize, ColorName } from './code-blocks.ts';
 
-/**
- * A small Typst highlighter for code blocks; highlight.js has no Typst
- * grammar. It follows Typst's three modes: markup (the default), code (after
- * `#`, or inside a code expression's brackets), and math (between `$`). A
- * stack of frames tracks nesting, so `#f(x)[content]` returns to markup
- * inside the brackets and to the outer mode after them.
- *
- * Lines keep their order and count, like the shell highlighter.
- */
+// highlight.js has no Typst grammar. A stack of frames tracks Typst's markup and code modes,
+// so `#f(x)[content]` returns to markup inside the brackets and to the outer mode after them.
 
 const KEYWORDS = new Set([
   'let', 'set', 'show', 'import', 'include', 'if', 'else', 'for', 'while', 'return', 'context',

@@ -12,7 +12,7 @@ import { completions, errorMessage } from '../shared.ts';
 export const GOAL_ENTRY = 'pi-qol-goal';
 const CONTINUATION = 'pi-qol-goal-continuation';
 const MAX_NO_TOOL_TURNS = 3;
-/** Behavioral port of Codex goals. See docs/goals.md for the pinned upstream sources. */
+/** Port of Codex goals. docs/goals.md pins the upstream sources. */
 export default function goals(pi: ExtensionAPI): void {
   let goal: Goal | undefined;
   let run = initialRunState();
@@ -36,8 +36,7 @@ export default function goals(pi: ExtensionAPI): void {
 
   function scheduleContinuation(ctx: ExtensionContext): void {
     if (!run.continuation || run.scheduled) return;
-    // Yield once so every agent_settled listener can start maintenance, including
-    // compaction. This is an event handoff, not an idle polling loop.
+    // Yield once so other agent_settled listeners, such as compaction, start first.
     run.scheduled = setImmediate(() => {
       run.scheduled = undefined;
       const next = run.continuation;
@@ -48,7 +47,7 @@ export default function goals(pi: ExtensionAPI): void {
           run.continuation = undefined;
           return;
         }
-        // session_compact schedules another attempt once compaction succeeds.
+        // session_compact retries after compaction succeeds.
         if (run.compacting || !ctx.isIdle()) return;
         run.continuation = undefined;
         pi.sendMessage({ customType: CONTINUATION, content: next.content, display: false }, { triggerTurn: true });
@@ -119,9 +118,9 @@ export default function goals(pi: ExtensionAPI): void {
 
   function resume(ctx: ExtensionContext, currentTurn = false): void {
     if (!goal) throw new Error('This session has no goal.');
-    if (goal.status === 'complete') throw new Error('Goal is complete. Set or edit a goal to start again.');
+    if (goal.status === 'complete') throw new Error('Goal is complete. Set a new goal or edit this one.');
     if (goal.tokenBudget !== undefined && goal.tokensUsed >= goal.tokenBudget) {
-      throw new Error('Goal token budget is exhausted. Use /goal budget N to raise it before resuming.');
+      throw new Error('Token budget exhausted. Raise it with /goal budget N.');
     }
     cancelContinuation();
     goal.turns = currentTurn ? 1 : 0;
@@ -134,13 +133,13 @@ export default function goals(pi: ExtensionAPI): void {
   }
 
   pi.registerCommand('goal', {
-    description: 'Set or view the goal for a long-running task',
+    description: 'Set or show the session goal',
     getArgumentCompletions: prefix => completions(['pause', 'resume', 'clear', 'edit', 'budget'], prefix),
     handler: async (args, ctx) => {
       try {
         const command = parseGoalCommand(args);
         if (command.action === 'show') {
-          ctx.ui.notify(goal ? formatGoal(goal) : 'No goal. Use /goal <objective> or /goal --tokens N <objective>.', 'info');
+          ctx.ui.notify(goal ? formatGoal(goal) : 'No goal. Set one with /goal [--tokens N] <objective>.', 'info');
           return;
         }
         if (command.action === 'clear') {
@@ -177,7 +176,7 @@ export default function goals(pi: ExtensionAPI): void {
           if (!goal) throw new Error('This session has no goal.');
           let objective = command.objective;
           if (!objective) {
-            if (!ctx.hasUI) throw new Error('Use /goal edit <objective> without an interactive UI.');
+            if (!ctx.hasUI) throw new Error('Usage: /goal edit <objective>');
             const edited = await ctx.ui.editor('Edit goal', goal.objective);
             if (edited === undefined) return;
             objective = edited;
@@ -202,7 +201,7 @@ export default function goals(pi: ExtensionAPI): void {
 
   pi.registerTool({
     name: 'get_goal', label: 'Get goal',
-    description: 'Get this session goal, status, token budget, usage, and remaining tokens.',
+    description: 'Get the session goal: status, token budget, usage, and remaining tokens.',
     parameters: Type.Object({}),
     execute: async () => response(),
   });
@@ -211,7 +210,7 @@ export default function goals(pi: ExtensionAPI): void {
     description: CREATE_GOAL_DESCRIPTION,
     parameters: Type.Object({ objective: Type.String(), token_budget: Type.Optional(Type.Integer({ minimum: 1 })) }),
     execute: async (_id, args, _signal, _onUpdate, ctx) => {
-      if (goal && goal.status !== 'complete') throw new Error('An unfinished goal exists. Use update_goal for status; the user can replace it with /goal.');
+      if (goal && goal.status !== 'complete') throw new Error('An unfinished goal exists. Use update_goal to change its status. Only the user can replace it, with /goal.');
       start(args.objective, args.token_budget, ctx, 1);
       return response();
     },
@@ -224,7 +223,7 @@ export default function goals(pi: ExtensionAPI): void {
       if (!goal) throw new Error('This session has no goal.');
       if (args.status === 'active') {
         if (goal.status !== 'paused' && goal.status !== 'blocked') throw new Error(`Cannot resume a ${goal.status} goal with this tool.`);
-        if (!run.userResumeAllowed) throw new Error('Resuming needs a new user message directing further work or providing guidance for continuing.');
+        if (!run.userResumeAllowed) throw new Error('Resuming needs a new user message that directs further work or gives guidance.');
         resume(ctx, true);
         return response();
       }
@@ -233,7 +232,7 @@ export default function goals(pi: ExtensionAPI): void {
           ? 'Use status active first when new user guidance authorizes continuing.'
           : 'This status does not accept that update.'));
       }
-      if (args.status === 'blocked' && goal.turns < 3) throw new Error('Audit the same blocker over at least three goal turns before marking blocked.');
+      if (args.status === 'blocked' && goal.turns < 3) throw new Error('Mark blocked only after the same blocker lasts at least three goal turns.');
       setStatus(args.status, ctx);
       return response();
     },
@@ -249,7 +248,6 @@ export default function goals(pi: ExtensionAPI): void {
         goal = entry.data ? { ...entry.data as Goal } : undefined;
       }
     }
-    // Restoring history waits for fresh user direction before starting work.
     if (goal?.status === 'active') setStatus('paused', ctx);
     else refresh(ctx);
   }
@@ -276,9 +274,7 @@ export default function goals(pi: ExtensionAPI): void {
       run.noToolTurns = 0;
     }
   });
-  // Context transforms are transient. Supply one stable header on every request
-  // so compaction/edits cannot lose the goal, without appending a fresh reminder
-  // after each tool result. Normalize legacy full reminders without rewriting history.
+  // Prepend the goal on every request so compaction cannot drop it. Older sessions stored full reminders.
   pi.on('context', (event) => {
     if (!run.hasGoalHistory) return;
     const messages = event.messages
@@ -318,8 +314,7 @@ export default function goals(pi: ExtensionAPI): void {
   });
   pi.on('session_compact', (_event, ctx) => {
     run.compacting = false;
-    // This event runs before Pi clears its compaction flag. The one-shot handoff
-    // below starts work only after completion and all other listeners return.
+    // Pi clears its compaction flag after this event, so the continuation waits one tick.
     scheduleContinuation(ctx);
     refresh(ctx);
   });
@@ -330,7 +325,7 @@ export default function goals(pi: ExtensionAPI): void {
   });
   pi.on('tool_call', (event) => {
     if (run.pursuing && goal?.status === 'budget_limited' && event.toolName !== 'get_goal' && event.toolName !== 'update_goal') {
-      return { block: true, reason: 'Goal token budget exhausted. Summarize progress and remaining work without starting new substantive work.' };
+      return { block: true, reason: 'Goal token budget exhausted. Summarize progress and remaining work. Do not start new substantive work.' };
     }
   });
   pi.on('agent_before_settle', (event, ctx) => {
@@ -360,7 +355,7 @@ export default function goals(pi: ExtensionAPI): void {
       run.noToolTurns += 1;
       if (run.noToolTurns >= MAX_NO_TOOL_TURNS) {
         setStatus('blocked', ctx);
-        ctx.ui.notify(`Goal stalled after ${MAX_NO_TOOL_TURNS} consecutive turns without tool calls. Use /goal resume to retry.`, 'warning');
+        ctx.ui.notify(`Goal stalled after ${MAX_NO_TOOL_TURNS} consecutive turns without tool calls. Run /goal resume to retry.`, 'warning');
       } else {
         queueContinuation(ctx, RECOVERY_REQUEST);
       }

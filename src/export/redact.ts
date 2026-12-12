@@ -52,16 +52,16 @@ export function redactSession(data: SessionData, options: RedactionOptions = {})
 }
 
 export async function reviewRedactions(ctx: ExtensionCommandContext, findings: Finding[]): Promise<boolean> {
-  if (!ctx.hasUI) throw new Error('Redaction preview requires an interactive Pi UI.');
+  if (!ctx.hasUI) throw new Error('--redact needs the interactive UI.');
   const count = findings.reduce((total, finding) => total + finding.count, 0);
   const save = `Save export with ${count} redaction${count === 1 ? '' : 's'}`;
-  const items = findings.map((finding, index) => `${index + 1}. ${finding.category} (${finding.count}) — ${finding.location}`);
+  const items = findings.map((finding, index) => `${index + 1}. ${finding.category} (${finding.count}) · ${finding.location}`);
   while (true) {
-    const choice = await ctx.ui.select(`Redaction preview: ${count} replacements. Heuristic detection; images are not scanned. Select a finding to inspect.`, [save, ...items, 'Cancel export']);
+    const choice = await ctx.ui.select(`${count} redactions. Images are not scanned. Select one to inspect.`, [save, ...items, 'Cancel export']);
     if (choice === save) return true;
     const index = items.indexOf(choice ?? '');
     if (index < 0) return false;
     const finding = findings[index];
-    await ctx.ui.confirm(`${finding.category}: proposed export text`, `${finding.location}\n\n${finding.preview}\n\nDetection is heuristic. Review the saved HTML before sharing; images are not scanned.`);
+    await ctx.ui.confirm(finding.category, `${finding.location}\n\n${finding.preview}\n\nCheck the saved HTML before sharing. Images are not scanned.`);
   }
 }

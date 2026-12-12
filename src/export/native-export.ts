@@ -4,8 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { getPackageDir, type ExtensionContext, type ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { applyLiveTheme, readExportColors } from './theme.ts';
 
-// Pi does not expose an HTML-export hook or export this helper from its public API.
-// Keep internal exporter/theme integration here so template/API changes are easy to adapt.
+// Pi has no public HTML-export API, so this imports its internal modules.
 export async function nativeExport(pi: ExtensionAPI, ctx: ExtensionContext, outputPath: string): Promise<void> {
   const moduleUrl = pathToFileURL(join(getPackageDir(), 'dist/core/export-html/index.js')).href;
   const { exportSessionToHtml } = await import(moduleUrl);

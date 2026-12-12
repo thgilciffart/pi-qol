@@ -17,7 +17,7 @@ interface ResourceGroup {
 
 type Entry = { type: 'item'; item: ResourceItem } | { type: 'group'; group: ResourceGroup } | { type: 'subgroup' };
 
-/** Pi 1.3 resource-list internals used by the presentation adapter. */
+/** Private Pi 1.3 resource-list internals. */
 export interface NativeResourceList extends Component {
   flatItems: Entry[];
   filteredItems: Entry[];
@@ -66,8 +66,7 @@ function commonDirectory(items: ResourceItem[]): string {
 
 function tree(items: ResourceItem[], groupItems: ResourceItem[]): TreeNode {
   const root: TreeNode = { name: '', items: [], children: new Map() };
-  // Settings paths have no baseDir. Use one stable root for the whole group,
-  // including when search hides siblings, and retain the root folder's name.
+  // Settings paths have no baseDir. Root the tree on the whole group so search does not shift it.
   const base = groupItems[0].metadata.baseDir ?? dirname(commonDirectory(groupItems));
   for (const item of items) {
     const parts = relative(base, item.path).split(sep).filter(Boolean);
@@ -122,7 +121,7 @@ function visibleRows(entries: Entry[]): TreeRow[] {
 }
 
 export function compactResourceList(list: NativeResourceList, theme: Pick<Theme, 'fg' | 'bold'>, project = false): void {
-  // Match native keyboard navigation to the displayed tree's depth-first order.
+  // Reorder so native arrow keys follow the tree order.
   const entries = list.flatItems;
   const ordered: Entry[] = [];
   for (let index = 0; index < entries.length; index++) {
@@ -133,7 +132,7 @@ export function compactResourceList(list: NativeResourceList, theme: Pick<Theme,
       const child = entries[next];
       if (child.type === 'item') {
         items.push(child.item);
-        // Single-row packages are searchable by source as well as file path.
+        // Let search match a package by its source.
         if (child.item.metadata.origin === 'package') child.item.displayName += ` ${child.item.metadata.source}`;
       }
     }

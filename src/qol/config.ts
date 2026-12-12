@@ -4,11 +4,7 @@ import { dirname } from 'node:path';
 import { errorMessage, writeJsonAtomic } from '../shared.ts';
 import { DOMAINS, FEATURES, featuresForDomain, isFeatureId, type DomainId, type FeatureId } from './features.ts';
 
-/**
- * Persistent pi-qol settings at `<agent dir>/pi-qol/qol.json`.
- * Only features that are off are listed; everything else defaults to on, so a
- * missing or empty file means the full bundle.
- */
+/** Lists only features that are off. Every other feature is on. */
 export interface QolConfig {
   version: 1;
   features: Partial<Record<FeatureId, boolean>>;
@@ -26,17 +22,16 @@ function fail(message: string): never {
   throw new Error(`pi-qol settings: ${message}`);
 }
 
-/** Validate parsed JSON. Throws a descriptive error instead of guessing. */
 export function validateQolConfig(value: unknown): QolConfig {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) fail('the file must contain a JSON object.');
+  if (!value || typeof value !== 'object' || Array.isArray(value)) fail('the file must be a JSON object.');
   const input = value as Record<string, unknown>;
   if (input.version !== undefined && input.version !== 1) fail(`unsupported version ${JSON.stringify(input.version)}; expected 1.`);
   const raw = input.features === undefined ? {} : input.features;
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('"features" must be an object mapping feature names to true or false.');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('"features" must map feature names to true or false.');
   const features: Partial<Record<FeatureId, boolean>> = {};
   for (const [key, enabled] of Object.entries(raw as Record<string, unknown>)) {
     if (!isFeatureId(key)) {
-      fail(`"features.${key}" is not a bundled feature. Choose from ${FEATURES.map(feature => feature.id).join(', ')}.`);
+      fail(`"features.${key}" is not a bundled feature. Choose: ${FEATURES.map(feature => feature.id).join(', ')}.`);
     }
     if (typeof enabled !== 'boolean') fail(`"features.${key}" must be true or false.`);
     features[key] = enabled;
@@ -60,32 +55,23 @@ function parse(content: string): QolLoadResult {
   }
 }
 
-/** Read settings. Malformed files are reported and left untouched; defaults are used in memory. */
+function readError(path: string, error: unknown): QolLoadResult {
+  if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { status: 'missing', config: defaultQolConfig() };
+  return { status: 'invalid', config: defaultQolConfig(), error: `cannot read ${path}: ${errorMessage(error)}` };
+}
+
 export async function loadQolConfig(path: string): Promise<QolLoadResult> {
-  let content: string;
-  try { content = await readFileAsync(path, 'utf8'); }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { status: 'missing', config: defaultQolConfig() };
-    return { status: 'invalid', config: defaultQolConfig(), error: `cannot read ${path}: ${errorMessage(error)}` };
-  }
-  return parse(content);
+  try { return parse(await readFileAsync(path, 'utf8')); }
+  catch (error) { return readError(path, error); }
 }
 
-/**
- * Synchronous read for extension load, where enabled features must be known
- * before registration. Same rules as loadQolConfig.
- */
+/** Extension load is synchronous, so the enabled features must be read synchronously. */
 export function loadQolConfigSync(path: string): QolLoadResult {
-  let content: string;
-  try { content = readFileSync(path, 'utf8'); }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { status: 'missing', config: defaultQolConfig() };
-    return { status: 'invalid', config: defaultQolConfig(), error: `cannot read ${path}: ${errorMessage(error)}` };
-  }
-  return parse(content);
+  try { return parse(readFileSync(path, 'utf8')); }
+  catch (error) { return readError(path, error); }
 }
 
-/** Atomically write settings. Returns the backup path when an existing malformed file was preserved. */
+/** Returns the backup path when an existing invalid file was copied aside. */
 export async function saveQolConfig(path: string, config: QolConfig, options: { backupExisting?: boolean } = {}): Promise<string | undefined> {
   const validated = validateQolConfig(config);
   await mkdir(dirname(path), { recursive: true });
@@ -99,14 +85,12 @@ export async function saveQolConfig(path: string, config: QolConfig, options: { 
   return backup;
 }
 
-/** Enabled state for every feature, expanding the defaults-on sparse storage. */
 export function expandFeatures(config: QolConfig): Record<FeatureId, boolean> {
   const expanded = {} as Record<FeatureId, boolean>;
   for (const feature of FEATURES) expanded[feature.id] = config.features[feature.id] ?? true;
   return expanded;
 }
 
-/** Sparse storage for an editor draft: only disabled features are written. */
 export function storeFeatures(expanded: Record<FeatureId, boolean>): QolConfig {
   const features: Partial<Record<FeatureId, boolean>> = {};
   for (const feature of FEATURES) if (!expanded[feature.id]) features[feature.id] = false;
@@ -123,7 +107,7 @@ export function isFeatureEnabled(config: QolConfig, feature: FeatureId): boolean
   return config.features[feature] ?? true;
 }
 
-/** Toggle one feature in place. Returns whether anything changed. */
+/** Returns whether anything changed. */
 export function setFeatureEnabled(config: QolConfig, feature: FeatureId, enabled: boolean): boolean {
   if (isFeatureEnabled(config, feature) === enabled) return false;
   if (enabled) delete config.features[feature];
@@ -131,37 +115,24 @@ export function setFeatureEnabled(config: QolConfig, feature: FeatureId, enabled
   return true;
 }
 
-/** Toggle every feature of a domain in place. Returns whether anything changed. */
+/** Returns whether anything changed. */
 export function setDomainEnabled(config: QolConfig, domain: DomainId, enabled: boolean): boolean {
   let changed = false;
   for (const feature of featuresForDomain(domain)) changed = setFeatureEnabled(config, feature.id, enabled) || changed;
   return changed;
 }
 
-export function countEnabled(config: QolConfig): { enabled: number; total: number } {
-  const expanded = expandFeatures(config);
-  const enabled = FEATURES.filter(feature => expanded[feature.id]).length;
-  return { enabled, total: FEATURES.length };
-}
-
-export function countEnabledInDomain(config: QolConfig, domain: DomainId): { enabled: number; total: number } {
-  const expanded = expandFeatures(config);
-  const features = featuresForDomain(domain);
-  return { enabled: features.filter(feature => expanded[feature.id]).length, total: features.length };
-}
-
-/** Summary used in /qol status: one line per domain with each feature's state. */
 export function describeFeatures(config: QolConfig, path: string, loadError?: string): string {
   const expanded = expandFeatures(config);
-  const { enabled, total } = countEnabled(config);
-  const lines = [`pi-qol bundled features: ${enabled} of ${total} on`];
+  const enabled = FEATURES.filter(feature => expanded[feature.id]).length;
+  const lines = [`pi-qol: ${enabled} of ${FEATURES.length} features on`];
   for (const domain of DOMAINS) {
     const states = featuresForDomain(domain.id)
       .map(feature => `${feature.label} ${expanded[feature.id] ? 'on' : 'off'}`);
     lines.push(`${domain.label}: ${states.join(', ')}`);
   }
-  if (loadError) lines.push(`Settings file problem: ${loadError} Defaults are shown; the file was not changed.`);
+  if (loadError) lines.push(`Bad settings file: ${loadError} Showing defaults.`);
   lines.push(`Settings: ${path}`);
-  lines.push('Use /qol for the settings editor, /qol on|off <feature>, /qol on|off domain:<name>, or /qol reset.');
+  lines.push('Commands: /qol, /qol on|off <feature>, /qol on|off domain:<name>, /qol reset');
   return lines.join('\n');
 }

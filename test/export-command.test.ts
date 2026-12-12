@@ -63,7 +63,7 @@ test('headless export refuses to replace an existing file or run a redaction pre
     await exportCommand(pi, 'existing.html', ctx);
     assert.match(notices.at(-1)!.message, /^Export failed: File already exists: /);
     await exportCommand(pi, '--redact fresh.html', ctx);
-    assert.match(notices.at(-1)!.message, /Redaction preview requires an interactive Pi UI/);
+    assert.match(notices.at(-1)!.message, /--redact needs the interactive UI/);
     assert.equal(await readFile(file, 'utf8'), 'original');
     assert.ok(!(await readdir(dir)).includes('fresh.html'));
     await noStaging(dir);
@@ -76,7 +76,7 @@ test('declining replacement keeps the file and writes nothing', async () => {
     await writeFile(file, 'original');
     const { ctx, notices, prompts } = context(dir, sm);
     await exportCommand(pi, 'existing.html', ctx);
-    assert.deepEqual(prompts, ['Replace existing export?']);
+    assert.deepEqual(prompts, ['Replace existing file?']);
     assert.deepEqual(notices, []);
     assert.equal(await readFile(file, 'utf8'), 'original');
     await noStaging(dir);
@@ -115,7 +115,7 @@ test('rejects non-HTML filenames with usage and cleans up staging when export fa
   await withSession(async (dir, sm) => {
     const { ctx, notices } = context(dir, sm);
     await exportCommand(pi, 'notes.txt', ctx);
-    assert.match(notices.at(-1)!.message, /Choose an \.html or \.htm file\. Usage: \/better-export/);
+    assert.match(notices.at(-1)!.message, /The file must end in \.html or \.htm\. Usage: \/better-export/);
 
     // Conversation filtering fails after staging when the active branch has no user or assistant prose.
     const empty = SessionManager.create(dir, dir);
@@ -127,7 +127,7 @@ test('rejects non-HTML filenames with usage and cleans up staging when export fa
     empty.appendModelChange('test', 'model');
     const failing = context(dir, empty);
     await exportCommand(pi, '--conversation empty.html', failing.ctx);
-    assert.match(failing.notices.at(-1)!.message, /^Export failed: No user or assistant conversation/);
+    assert.match(failing.notices.at(-1)!.message, /^Export failed: No conversation on the active branch/);
     assert.ok(!(await readdir(dir)).includes('empty.html'));
     await noStaging(dir);
   });

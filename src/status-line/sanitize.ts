@@ -27,11 +27,7 @@ function escapeEnd(text: string, start: number): number {
   return start + 2;
 }
 
-/**
- * Make text safe for one footer row: line breaks and tabs become spaces, and every terminal control
- * except SGR styling (`ESC [ … m`) is removed. SGR is kept only when `keepSgr` is set, and a reset is
- * appended so external styles cannot bleed into neighbouring modules.
- */
+/** Flatten text to one line and strip terminal controls. SGR styling survives only with `keepSgr`. */
 export function sanitizeInline(text: string, keepSgr: boolean): string {
   let out = '';
   let styled = false;

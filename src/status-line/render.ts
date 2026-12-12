@@ -6,19 +6,16 @@ import {
 } from './config.ts';
 import { sanitizeInline } from './sanitize.ts';
 
-export { sanitizeInline };
-
 export interface UsageSummary {
   input: number;
   output: number;
   cacheRead: number;
   cacheWrite: number;
   cost: number;
-  /** Cache-read share of the latest assistant prompt, as a percentage. */
+  /** Percent of the latest prompt read from cache. */
   cacheHitRate?: number;
 }
 
-/** Everything the footer shows, read from public Pi APIs. */
 export interface StatusSnapshot {
   model?: { id: string; provider: string; reasoning: boolean };
   providerCount: number;
@@ -52,7 +49,6 @@ export function formatCwd(cwd: string, home: string | undefined): string {
   return rel === '' ? '~' : `~${sep}${rel}`;
 }
 
-/** Keep the end of a long path, which is usually the useful part. */
 function shortenPath(path: string, max: number): string {
   if (visibleWidth(path) <= max) return path;
   const chars = [...path];
@@ -162,11 +158,8 @@ const MODULES: Record<BuiltinModuleId, ModuleRenderer> = {
   },
 };
 
-const ITEM_GAP = '  ';
-
 export interface RenderedSegment { id: string; text: string; side: Side }
 
-/** Rendered text of each enabled module, grouped by row, in configured order. */
 export function renderSegments(data: StatusSnapshot, config: StatusLineConfig, theme: Theme): Map<Row, RenderedSegment[]> {
   const painter = createPainter(theme, config.colorMode);
   const rows = new Map<Row, RenderedSegment[]>();
@@ -193,7 +186,7 @@ export function renderSegments(data: StatusSnapshot, config: StatusLineConfig, t
   return new Map([...rows].sort(([a], [b]) => a - b));
 }
 
-/** Separators decorate the gap before the next module, never a line boundary. */
+/** Separators only show between two modules, never at a line edge. */
 function contentSegments(segments: RenderedSegment[], gap: string): { text: string; prefix: string }[] {
   const content: { text: string; prefix: string }[] = [];
   let prefix = '';
@@ -243,7 +236,6 @@ function packRow(segments: RenderedSegment[], width: number, separator: string,
   });
 }
 
-/** Keep each side in configured order and anchor the right group to the terminal edge. */
 function alignRow(segments: RenderedSegment[], width: number, separator: string): string[] {
   const populated = (side: Side) => {
     const group = segments.filter(segment => segment.side === side);
@@ -254,7 +246,6 @@ function alignRow(segments: RenderedSegment[], width: number, separator: string)
   const alignRight = (line: string) => ' '.repeat(Math.max(0, width - visibleWidth(line))) + line;
   if (!right.length) return packRow(left, width, separator);
   if (!left.length) return packRow(right, width, separator).map(alignRight);
-  // A one-column terminal cannot fit both sides on one line.
   if (width === 1) return [...packRow(left, width, separator), ...packRow(right, width, separator)];
 
   const gap = Math.min(2, width - 2);
@@ -277,10 +268,9 @@ function alignRow(segments: RenderedSegment[], width: number, separator: string)
   });
 }
 
-/** Render all configured rows and wrapped modules, keeping every line within `width`. */
 export function renderStatusLine(data: StatusSnapshot, config: StatusLineConfig, theme: Theme, width: number): string[] {
   if (width <= 0) return [];
-  const separator = ITEM_GAP;
+  const separator = '  ';
   const lines: string[] = [];
   for (const segments of renderSegments(data, config, theme).values()) {
     if (segments.length) lines.push(...alignRow(segments, width, separator));
@@ -291,7 +281,6 @@ export function renderStatusLine(data: StatusSnapshot, config: StatusLineConfig,
   });
 }
 
-/** Representative data for the editor preview when the live session has little to show. */
 export function sampleSnapshot(extensionStatuses: ReadonlyMap<string, string> = new Map()): StatusSnapshot {
   return {
     model: { id: 'claude-sonnet-4-5', provider: 'anthropic', reasoning: true },

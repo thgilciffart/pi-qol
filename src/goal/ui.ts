@@ -16,7 +16,6 @@ function elapsed(ms: number): string {
   return `${hours}h` + (minutes % 60 ? ` ${minutes % 60}m` : '');
 }
 
-/** Codex-style composer labels with compact token consumption in every state. */
 export function formatGoalIndicator(goal: Goal): string {
   const tokens = `${compactTokens(goal.tokensUsed)} tokens`;
   const usage = goal.tokenBudget === undefined ? tokens : `${compactTokens(goal.tokensUsed)} / ${compactTokens(goal.tokenBudget)} tokens`;
@@ -29,7 +28,7 @@ export function formatGoalIndicator(goal: Goal): string {
   }
 }
 
-/** Preserve the working/scroll labels on the left and use only empty border space. */
+/** Draws the label in the empty right end of the top border, or on its own row if it does not fit. */
 export function renderGoalIndicator(rows: string[], width: number, label: string, color: (text: string) => string,
   borderColor: (text: string) => string): string[] {
   if (width <= 0) return rows;
@@ -39,7 +38,6 @@ export function renderGoalIndicator(rows: string[], width: number, label: string
   if (trailingBorder >= suffixWidth && visibleWidth(first) <= width) {
     return [sliceByColumn(first, 0, visibleWidth(first) - suffixWidth) + borderColor(' ') + color(label) + borderColor(' ─'), ...rows.slice(1)];
   }
-  // Narrow terminals and editors without a border get a separate, right-aligned row.
   const text = truncateToWidth(label, width);
   return [' '.repeat(Math.max(0, width - visibleWidth(text))) + color(text), ...rows];
 }
@@ -71,7 +69,6 @@ export function createGoalUI(read: () => { goal: Goal | undefined; running: bool
     }
     const { goal, running } = read();
     if (goal?.status === 'active' && running && !timer) {
-      // This only redraws elapsed time. Goal continuation remains event-driven.
       timer = setInterval(() => { if (read().running) tui?.requestRender(); }, 1000);
       timer.unref();
     } else if ((!running || goal?.status !== 'active') && timer) {

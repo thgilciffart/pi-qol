@@ -12,11 +12,11 @@ export default function continueTurn(pi: ExtensionAPI): void {
       return;
     }
     if (ctx.hasPendingMessages()) {
-      ctx.ui.notify('There is already a message waiting.', 'info');
+      ctx.ui.notify('A message is already queued.', 'info');
       return;
     }
     if (!hasConversation(ctx.sessionManager.getBranch())) {
-      ctx.ui.notify('No conversation to continue. Send a message first.', 'info');
+      ctx.ui.notify('Nothing to continue.', 'info');
       return;
     }
     pi.sendMessage({

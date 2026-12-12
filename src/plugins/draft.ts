@@ -2,7 +2,7 @@ import { SettingsManager } from '@earendil-works/pi-coding-agent';
 
 type Settings = ReturnType<SettingsManager['getGlobalSettings']>;
 
-/** Native picker setters write to this memory store until the user saves. */
+/** Picker edits stay in memory until save. */
 export function createPluginDraft(settings: SettingsManager) {
   const initial = { global: settings.getGlobalSettings(), project: settings.getProjectSettings() };
   const stored = { global: JSON.stringify(initial.global), project: JSON.stringify(initial.project) };
@@ -19,7 +19,7 @@ export function createPluginDraft(settings: SettingsManager) {
     changed: () => JSON.stringify(current()) !== JSON.stringify(initial),
     async save(cwd: string, agentDir: string): Promise<void> {
       await draft.flush();
-      // Re-read before saving so unrelated settings edited elsewhere survive.
+      // Re-read so settings changed elsewhere survive.
       const target = SettingsManager.create(cwd, agentDir, { projectTrusted: draft.isProjectTrusted() });
       const loadErrors = target.drainErrors();
       if (loadErrors.length) throw new Error(loadErrors.map(({ error }) => error.message).join('\n'));

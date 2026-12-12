@@ -18,10 +18,6 @@ interface SharedPickerOptions {
   rows?: () => number;
 }
 
-/**
- * Delete mode selects threads and confirms their deletion. Open mode has no selection or
- * deletion controls: Enter passes the highlighted thread to `openThread` once.
- */
 export type ThreadPickerMode =
   | { deleteThreads: (sessions: SessionInfo[]) => Promise<string[]>; openThread?: never }
   | { openThread: (session: SessionInfo) => void; deleteThreads?: never };
@@ -32,7 +28,6 @@ function clean(value: string): string {
   return value.replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
 }
 
-/** A searchable thread list. Delete mode adds selection and an inline deletion confirmation. */
 export class ThreadPicker implements Component, Focusable {
   private input = new Input();
   private dateFormatter = new Intl.DateTimeFormat();
@@ -167,7 +162,7 @@ export class ThreadPicker implements Component, Focusable {
       this.message = `Deleted ${deleted.size} thread${deleted.size === 1 ? '' : 's'}.`;
       this.index = Math.min(this.index, Math.max(0, this.sessions().length - 1));
     } catch (error) {
-      this.message = `Deletion failed: ${errorMessage(error)}`;
+      this.message = `Could not delete: ${errorMessage(error)}`;
     } finally {
       this.deleting = false;
       if (!this.disposed) this.options.requestRender();
@@ -211,13 +206,12 @@ export class ThreadPicker implements Component, Focusable {
       } else if (this.opening && matchesKey(data, 'enter')) {
         const session = sessions[this.index];
         if (session) {
-          // Accept one choice. The command closes the picker before it switches sessions.
+          // Accept one choice. The command closes the picker before it switches.
           this.opened = true;
           this.options.openThread?.(session);
           return;
         }
       } else if (this.opening) {
-        // Open mode has no selection or deletion keys. Space and Ctrl keys go to the search box.
         this.navigate(data, sessions);
       } else if (matchesKey(data, 'ctrl+d')) {
         const targets = this.selected.size ? [...this.selected.values()] : sessions[this.index] ? [sessions[this.index]] : [];
@@ -236,7 +230,6 @@ export class ThreadPicker implements Component, Focusable {
     this.options.requestRender();
   }
 
-  /** Move the highlight, or pass the key to the search box. */
   private navigate(data: string, sessions: SessionInfo[]): void {
     const last = Math.max(0, sessions.length - 1);
     if (matchesKey(data, 'up')) this.index = Math.max(0, this.index - 1);
@@ -256,7 +249,6 @@ export class ThreadPicker implements Component, Focusable {
     return Math.max(1, Math.min(12, (this.options.rows?.() ?? 24) - 10 - this.headerExtra));
   }
 
-  /** Title on the left, with scope, grouping, sort, and selection state on the right. */
   private header(width: number): string[] {
     const { theme } = this.options;
     const action = this.opening ? 'Open thread' : 'Delete threads';
@@ -279,7 +271,7 @@ export class ThreadPicker implements Component, Focusable {
     this.headerExtra = header.length - 1;
     const lines = [rule, '', ...header];
     if (this.confirmation) {
-      lines.push(theme.fg('warning', `Permanently delete ${this.confirmation.length} thread${this.confirmation.length === 1 ? '' : 's'}? This cannot be undone.`));
+      lines.push(theme.fg('warning', `Delete ${this.confirmation.length} thread${this.confirmation.length === 1 ? '' : 's'}? This cannot be undone.`));
       lines.push(keyHints(theme, [['enter', 'confirm'], ['n', 'back'], ['esc', 'exit']], width), '');
       for (const session of this.confirmation.slice(0, this.pageSize())) {
         lines.push(`  ${this.threadTitle(session)}`);

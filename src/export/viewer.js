@@ -1,4 +1,4 @@
-/* Keep the print action with Pi's native header when branch navigation rerenders it. */
+/* Pi rerenders the header on branch change, so re-add the print button. */
 (() => {
   const header = document.getElementById('header-container');
   function updateHeader() {
@@ -9,7 +9,7 @@
     button.className = 'header-toggle-btn';
     button.dataset.betterExportPrint = 'true';
     button.textContent = 'Print / PDF';
-    button.title = 'Print the displayed branch, or save it as a PDF';
+    button.title = 'Print or save as PDF';
     button.addEventListener('click', () => window.print());
     actions.append(button);
     if (document.documentElement.dataset.betterExportConversation) {

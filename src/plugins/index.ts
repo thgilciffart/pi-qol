@@ -14,8 +14,7 @@ function extensionsOnly(paths: ResolvedPaths): ResolvedPaths {
 }
 
 function preserveDiscoveryEntries(current: string[], next: string[], inherited = new Set<string>()): string[] {
-  // Native toggles can replace an exact relative discovery path with a -pattern.
-  // Keep the discovery path so a disabled, explicitly configured file stays listed.
+  // Native toggles swap a plain path for a -pattern. Keep the path so the file stays listed.
   const plain = current.filter(path => !/^[!+-]/.test(path) && !/[*?]/.test(path) && !inherited.has(path));
   return [...new Set([...plain, ...next])];
 }
@@ -36,18 +35,18 @@ export async function discoverPlugins(cwd: string, agentDir: string, projectTrus
 
 export default function plugins(pi: ExtensionAPI, options: { agentDir?: string } = {}): void {
   pi.registerCommand('plugins', {
-    description: 'Enable or disable installed Pi extensions',
+    description: 'Turn installed extensions on or off',
     getArgumentCompletions: prefix => completions(['global', 'project'], prefix),
     handler: async (args, ctx) => {
       try {
         const scope = args.trim() || 'global';
         if (scope !== 'global' && scope !== 'project') throw new Error('Usage: /plugins [global|project]');
-        if (!ctx.hasUI || ctx.mode !== 'tui') throw new Error('/plugins requires the interactive terminal UI. Use pi config from a terminal.');
+        if (!ctx.hasUI || ctx.mode !== 'tui') throw new Error('/plugins needs the terminal UI. Use pi config instead.');
         if (!ctx.isIdle() || ctx.hasPendingMessages()) {
-          ctx.ui.notify('Pi is working or has queued messages. Pause work before changing plugins.', 'info');
+          ctx.ui.notify('Wait until Pi is idle to change plugins.', 'info');
           return;
         }
-        if (scope === 'project' && !ctx.isProjectTrusted()) throw new Error('Trust this project in Pi before changing its plugins.');
+        if (scope === 'project' && !ctx.isProjectTrusted()) throw new Error('Trust this project before changing its plugins.');
         const agentDir = options.agentDir ?? getAgentDir();
         const source = SettingsManager.create(ctx.cwd, agentDir, { projectTrusted: ctx.isProjectTrusted() });
         checkSettings(source);
@@ -55,7 +54,7 @@ export default function plugins(pi: ExtensionAPI, options: { agentDir?: string }
         const settings = draft.settings;
         let { paths } = await discoverPlugins(ctx.cwd, agentDir, ctx.isProjectTrusted(), settings);
         if (!paths.global.extensions.length && !paths.project.extensions.length) {
-          ctx.ui.notify('No installed Pi extensions found.', 'info');
+          ctx.ui.notify('No extensions installed.', 'info');
           return;
         }
         const setGlobalPaths = settings.setExtensionPaths.bind(settings);

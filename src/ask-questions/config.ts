@@ -3,14 +3,7 @@ import { join } from 'node:path';
 import { getAgentDir } from '@earendil-works/pi-coding-agent';
 import { errorMessage } from '../shared.ts';
 
-/**
- * Where the `ask_user` tool is exposed to the model:
- * - "all": every mode (default). TUI shows the tabbed questionnaire; RPC hosts
- *   such as T3 Code get one dialog per question.
- * - "tui": only the interactive terminal UI. In RPC/print/JSON sessions the
- *   tool is registered but removed from the active tool set, so the model
- *   never sees it and asks in prose instead.
- */
+/** "tui" hides ask_user from the model outside the terminal UI. */
 export const ASK_QUESTIONS_EXPOSURES = ['all', 'tui'] as const;
 export type AskQuestionsExposure = (typeof ASK_QUESTIONS_EXPOSURES)[number];
 
@@ -23,7 +16,6 @@ export function defaultAskQuestionsConfig(): AskQuestionsConfig {
 	return { version: 1, expose: 'all' };
 }
 
-/** Default settings path: `<agent dir>/pi-qol/ask-questions.json`. */
 export function defaultAskQuestionsConfigPath(): string {
 	return join(getAgentDir(), 'pi-qol', 'ask-questions.json');
 }
@@ -32,10 +24,7 @@ export type AskQuestionsConfigLoad =
 	| { status: 'missing' | 'ok'; config: AskQuestionsConfig; error?: undefined }
 	| { status: 'invalid'; config: AskQuestionsConfig; error: string };
 
-/**
- * Synchronous read for extension load. Missing or malformed files fall back to
- * the defaults so a bad settings file never breaks session startup.
- */
+/** A missing or bad file falls back to the defaults. */
 export function loadAskQuestionsConfigSync(path: string): AskQuestionsConfigLoad {
 	let content: string;
 	try {
@@ -49,7 +38,7 @@ export function loadAskQuestionsConfigSync(path: string): AskQuestionsConfigLoad
 	try {
 		const parsed: unknown = JSON.parse(content);
 		if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-			throw new Error('the file must contain a JSON object.');
+			throw new Error('the file must be a JSON object.');
 		}
 		const input = parsed as Record<string, unknown>;
 		if (input.version !== undefined && input.version !== 1) {

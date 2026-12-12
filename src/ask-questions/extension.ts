@@ -1,10 +1,3 @@
-/**
- * pi-ask-questions
- *
- * Registers the `ask_user` tool: an interactive questionnaire with tabs,
- * single- and multi-select options, free-form typing, validation, and
- * structured answers.
- */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { runFallbackSurvey } from "./fallback.ts";
@@ -29,46 +22,38 @@ import {
 import { runQuestionnaire, type QuestionnaireContext, type RunQuestionnaireOptions } from "./ui/ask-questionnaire.ts";
 
 export interface AskQuestionsOptions {
-	/**
-	 * Settings file choosing where the tool is exposed. Defaults to
-	 * `<agent dir>/pi-qol/ask-questions.json`. Set `"expose": "tui"` there to
-	 * declare `ask_user` only in the terminal UI; RPC hosts such as T3 Code
-	 * then never see the tool and the model asks in prose instead.
-	 */
 	configPath?: string;
 }
 
-/** Structured details stored with the tool result for rendering. */
 export interface AskToolDetails {
 	cancelled: boolean;
-	/** True while a background questionnaire is still open. */
 	pending?: boolean;
 	answers: QuestionAnswer[];
 	questions: NormalizedQuestion[];
 }
 
-const TOOL_DESCRIPTION = `Ask the user one or more questions, either blocking for answers or continuing in the background. Use it when you need a decision, preference, or piece of information that only the user can provide.
+const TOOL_DESCRIPTION = `Ask the user one or more questions. Use it when you need a decision, preference, or fact that only the user can give.
 
-The interactive UI supports:
-- Tabs: every question gets its own tab (Tab / Shift+Tab and arrow keys switch).
-- Single-select and multi-select questions (set multiple: true).
-- Free-form typing: a question with no options is a text prompt. Option questions can also hold one typed answer alongside the selected option(s) unless allowOther is false, and the answer is edited inline.
-- Optional questions (required: false) that can be skipped, preselected options (selected: true), and min/max selection counts.
-- Space or number keys 1-9 select or clear options without submitting; Enter confirms. A selects all; C clears a multi-select.
-- Set mode: "urgent" to wait for the user before proceeding with any further work.
-- Use mode: "background" (default) to continue independent work while the questionnaire stays open. Answers are injected as steering at the next model/tool boundary, before further work; they do not wait until the agent finishes. This does not abort an in-flight response or running tool.
-- noWait is a compatibility alias: true means background, false means urgent. An explicit mode takes precedence.
+Question types:
+- Questions are single choice by default. Set multiple: true for multi-select.
+- A question with no options is free text.
+- Option questions also accept one typed answer, unless allowOther is false.
+- Set required: false to make a question skippable, selected: true to preselect an option, and min or max to limit selections.
+
+Modes:
+- mode: "urgent" waits for the answers before any further work.
+- mode: "background" (default) returns at once so you can keep working. The answers arrive as a steering message at the next model or tool boundary, before further work. It does not abort a running response or tool. Outside the terminal UI, background waits like urgent.
+- noWait is an old alias: true means background, false means urgent. An explicit mode wins.
 
 Guidelines:
-- Prefer this tool over asking questions in prose when you actually need the answer to proceed.
-- Group related questions into one call (2-6 questions) instead of asking repeatedly.
-- Provide concrete, labeled options whenever you can; use a free-form question only when the answer space is open.
+- Use this tool instead of asking in prose when you need the answer to proceed.
+- Group related questions into one call (2 to 6 questions).
+- Give concrete, labeled options when you can. Use free text only when the answer is open.
 - Put recommended options first.
-- Choose urgent when an answer is required before any further work; choose background only when you can continue independent work. In non-TUI interactive modes, background falls back to waiting for answers.`;
+- Use urgent when you need the answer before any further work. Use background only when you have independent work to do.`;
 
-const NO_UI_TEXT = "Interactive UI is not available in this mode. Ask the user the following questions directly in your reply instead:";
+const NO_UI_TEXT = "Interactive UI is not available in this mode. Ask the user these questions in your reply instead:";
 
-/** Human-readable list used when no UI exists (print/JSON mode). */
 function questionsAsText(questions: NormalizedQuestion[]): string {
 	return questions
 		.map((question, index) => {
@@ -91,7 +76,7 @@ function resultDetails(result: AskResult, questions: NormalizedQuestion[]): AskT
 	return { cancelled: result.cancelled, answers: result.answers, questions };
 }
 
-/** Identifies the session behind a context; undefined once the context is stale. */
+/** Undefined once the context is stale. */
 function sessionOrigin(ctx: Pick<ExtensionContext, "sessionManager">): string | undefined {
 	try {
 		const manager = ctx.sessionManager;
@@ -103,26 +88,20 @@ function sessionOrigin(ctx: Pick<ExtensionContext, "sessionManager">): string | 
 
 interface BackgroundSurvey {
 	controller: AbortController;
-	/** Session epoch and origin the answers belong to. */
 	epoch: number;
 	origin: string | undefined;
-	/** Set when another prompt closed the survey before the user answered. */
+	/** What closed the survey before the user answered. */
 	closedBy?: string;
 }
 
-/** Start the questionnaire and wait for the user. */
 export default function askQuestionsExtension(pi: ExtensionAPI, options: AskQuestionsOptions = {}): void {
 	const loaded = loadAskQuestionsConfigSync(options.configPath ?? defaultAskQuestionsConfigPath());
 	const tuiOnly = loaded.config.expose === "tui";
-	// A background questionnaire stays open after its tool call returns. It
-	// reports its answers with a steering message instead of a tool result,
-	// but only to the session that asked: session events bump the epoch, and
-	// the origin check catches a session switch that fired no event.
+	// Background answers go only to the session that asked. The origin check catches a switch that fired no event.
 	let backgroundSurvey: BackgroundSurvey | undefined;
 	let shuttingDown = false;
 	let sessionEpoch = 0;
 
-	/** Release the background slot and abort its questionnaire. */
 	function closeBackground(closedBy?: string): void {
 		const survey = backgroundSurvey;
 		if (!survey) {
@@ -140,7 +119,6 @@ export default function askQuestionsExtension(pi: ExtensionAPI, options: AskQues
 			&& sessionOrigin(ctx) === survey.origin;
 	}
 
-	/** Dispatch a blocking questionnaire to the right UI for the current mode. */
 	function askQuestions(
 		ctx: QuestionnaireContext,
 		questions: NormalizedQuestion[],
@@ -149,8 +127,7 @@ export default function askQuestionsExtension(pi: ExtensionAPI, options: AskQues
 		if (ctx.mode !== "tui") {
 			return runFallbackSurvey(ctx.ui, questions, options.signal);
 		}
-		// Both questionnaires would share the editor slot, and the newer one
-		// would hide the background one for good. Close it and tell the agent.
+		// Both would share the editor slot, and the newer one would hide the background one for good.
 		closeBackground("an urgent questionnaire");
 		return runQuestionnaire(ctx, questions, options);
 	}
@@ -189,21 +166,19 @@ export default function askQuestionsExtension(pi: ExtensionAPI, options: AskQues
 							{ triggerTurn: true, deliverAs: "steer" },
 						);
 					} catch {
-						// Ignore delivery failures when the parent session runtime was replaced.
+						// The session runtime may have been replaced.
 					}
 				},
 				(error: unknown) => {
 					if (!isCurrent(survey, ctx)) {
 						return;
 					}
-					// The questionnaire could not be shown. The tool result already told
-					// the model it was pending, so surface the failure to the user
-					// instead of leaving everyone waiting for answers that never come.
+					// The tool result already said "pending", so tell the user instead of waiting forever.
 					const reason = error instanceof Error ? error.message : String(error);
 					try {
 						ctx.ui.notify(`ask_user could not show the background questionnaire: ${reason}`, "error");
 					} catch {
-						// Reporting is best-effort; the background slot still clears.
+						// Best effort.
 					}
 				},
 			)
@@ -218,9 +193,6 @@ export default function askQuestionsExtension(pi: ExtensionAPI, options: AskQues
 		sessionEpoch += 1;
 		shuttingDown = false;
 		closeBackground();
-		// "tui" exposure: outside the terminal UI (RPC hosts such as T3 Code,
-		// print/JSON modes) remove the tool from the active set so the model
-		// is never offered it there. The tool stays registered for direct calls.
 		if (tuiOnly && ctx.mode !== "tui") {
 			pi.setActiveTools(pi.getActiveTools().filter((name) => name !== "ask_user"));
 		}
@@ -238,9 +210,9 @@ export default function askQuestionsExtension(pi: ExtensionAPI, options: AskQues
 		promptSnippet:
 			"ask_user: ask the user structured questions in an interactive questionnaire (tabs, multi-select, free-form).",
 		promptGuidelines: [
-			"Use ask_user when you need a decision or missing detail from the user; batch related questions into one call instead of asking repeatedly.",
-			"Give ask_user questions labeled options where possible, keep them self-contained, and put recommended options first.",
-			'Use mode: "urgent" when input is required before proceeding anywhere. Use mode: "background" (default) for independent work; answers steer the active run at the next model/tool boundary.',
+			"Use ask_user when you need a decision or missing detail from the user. Put related questions in one call.",
+			"Give ask_user questions labeled options where possible. Keep each question self-contained. Put recommended options first.",
+			'Use mode: "urgent" when you need the answer before any further work. Use mode: "background" (default) when you have independent work. Background answers arrive at the next model or tool boundary.',
 		],
 		parameters: AskUserParamsSchema,
 		outputSchema: AskUserOutputSchema,
@@ -280,7 +252,7 @@ export default function askQuestionsExtension(pi: ExtensionAPI, options: AskQues
 						content: [
 							{
 								type: "text",
-								text: "Another background questionnaire is already open. Wait for the user to answer it before asking again.",
+								text: "Another background questionnaire is already open. Wait for its answers before asking again.",
 							},
 						],
 						details: { cancelled: true, pending: true, answers: [], questions },
@@ -292,7 +264,7 @@ export default function askQuestionsExtension(pi: ExtensionAPI, options: AskQues
 					content: [
 						{
 							type: "text",
-							text: "Questionnaire shown to the user in the background. Continue with other work; the answers will be injected as steering at the next model/tool boundary. Incorporate them before continuing further work.",
+							text: "The user sees the questionnaire in the background. Continue with other work. The answers arrive as a steering message at the next model or tool boundary. Use them before further work.",
 						},
 					],
 					details: { cancelled: false, pending: true, answers: [], questions },

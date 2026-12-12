@@ -4,7 +4,6 @@ export type GoalCommand =
   | { action: 'edit'; objective: string }
   | { action: 'start'; objective: string; tokenBudget?: number };
 
-/** Parse syntax here; validate goals and budgets when applying the command. */
 export function parseGoalCommand(args: string): GoalCommand {
   const text = args.trim();
   if (!text) return { action: 'show' };

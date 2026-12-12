@@ -4,13 +4,11 @@ import { keyHints, pickerHeader } from '../picker-header.ts';
 import { DOMAINS, FEATURES, featuresForDomain, type FeatureId, type QolFeatureEntry } from './features.ts';
 
 export interface QolEditorOptions {
-  /** Enabled state per feature at open. Edited in place as the user toggles. */
+  /** Edited in place as the user toggles. */
   draft: Record<FeatureId, boolean>;
   initial?: Record<FeatureId, boolean>;
   selection?: { tab: number; cursor: number };
-  /** Problem with the stored settings, shown as a warning line. */
   loadError?: string;
-  /** Whether the feature's own settings command can be opened right now. */
   settingsAvailable: (feature: QolFeatureEntry) => boolean;
 }
 
@@ -25,11 +23,6 @@ type Row =
 
 const MAX_VISIBLE_ROWS = 10;
 
-/**
- * Tabbed settings for the bundled pi-qol features: Tab/Shift+Tab switches the
- * domain, Up/Down moves, Space toggles a feature, Enter opens the feature's
- * own settings UI where one exists, s saves, Esc cancels.
- */
 export class QolEditor implements Component {
   private readonly draft: Record<FeatureId, boolean>;
   private readonly initial: string;
@@ -79,7 +72,7 @@ export class QolEditor implements Component {
   private toggle(row: Row | undefined): void {
     if (!row) return;
     if (row.kind !== 'feature') {
-      this.say(`Press Enter to open the ${row.feature.label} settings, or move up to toggle the feature.`);
+      this.say('Press Enter to open settings.');
       return;
     }
     this.draft[row.feature.id] = !this.draft[row.feature.id];
@@ -89,14 +82,10 @@ export class QolEditor implements Component {
     if (!row) return;
     if (row.kind === 'feature') { this.toggle(row); return; }
     if (!this.options.settingsAvailable(row.feature)) {
-      this.say(`The ${row.feature.label} settings open when the feature is enabled and reloaded.`, 'warning');
+      this.say(`${row.feature.label} settings open after you turn it on and save.`, 'warning');
       return;
     }
     this.finish({ kind: 'edit', feature: row.feature, selection: { tab: this.tab, cursor: this.cursor } });
-  }
-
-  private save(): void {
-    this.finish({ kind: 'save', features: { ...this.draft } });
   }
 
   handleInput(data: string): void {
@@ -127,7 +116,7 @@ export class QolEditor implements Component {
     else if (matchesKey(data, Key.pageDown)) this.cursor = Math.min(rows.length - 1, this.cursor + this.pageSize);
     else if (matchesKey(data, Key.space) || printable === ' ') this.toggle(rows[this.cursor]);
     else if (matchesKey(data, Key.enter)) this.edit(rows[this.cursor]);
-    else if (printable === 's' || matchesKey(data, Key.ctrl('s'))) { this.save(); return; }
+    else if (printable === 's' || matchesKey(data, Key.ctrl('s'))) { this.finish({ kind: 'save', features: { ...this.draft } }); return; }
     else return;
     this.tui.requestRender();
   }
@@ -154,7 +143,7 @@ export class QolEditor implements Component {
     if (row.kind === 'settings') {
       const available = this.options.settingsAvailable(row.feature);
       const label = `  ⚙ ${row.feature.label} settings…`;
-      const detail = available ? `Enter opens /${row.feature.settingsCommand}` : 'available when the feature is enabled';
+      const detail = available ? `Enter opens /${row.feature.settingsCommand}` : 'turn on and save to use';
       const text = available ? (selected ? t.bold(label) : label) : t.fg('muted', label);
       return `${pointer}${text}${t.fg('dim', `  ${detail}`)}`;
     }
@@ -179,7 +168,7 @@ export class QolEditor implements Component {
     lines.push(rule);
     const state = this.dirty ? t.fg('warning', 'Unsaved changes') : t.fg('muted', 'Saved');
     for (const line of pickerHeader(t.bold(t.fg('accent', 'pi-qol')), [state], inner)) add(line);
-    add(t.fg('muted', `Bundled features: ${enabledTotal} of ${FEATURES.length} on. Saving reloads Pi to apply changes.`));
+    add(t.fg('muted', `${enabledTotal} of ${FEATURES.length} features on. Saving reloads Pi.`));
     add(this.tabBar(inner));
     add();
 
@@ -194,7 +183,7 @@ export class QolEditor implements Component {
     add(t.fg('muted', end < rows.length ? `  ↓ ${rows.length - end} more` : ''));
     if (this.notice) add(t.fg(this.notice.kind, this.notice.text));
     if (this.options.loadError) {
-      add(t.fg('warning', `Settings file problem: ${this.options.loadError} Editing defaults; saving keeps a backup of the file.`));
+      add(t.fg('warning', `Bad settings file: ${this.options.loadError} Saving backs it up.`));
     }
     add(hint);
     lines.push(rule);

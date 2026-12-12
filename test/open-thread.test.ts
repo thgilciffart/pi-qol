@@ -80,7 +80,7 @@ async function fixture() {
 test('/open is registered beside /delete-threads and does not replace /resume', () => {
   const h = harness(SessionManager.inMemory());
   expect([...h.commands.keys()].sort()).toEqual(['delete', 'delete-threads', 'open']);
-  expect(h.commands.get('open').description).toMatch(/resume an existing thread/i);
+  expect(h.commands.get('open').description).toMatch(/open a saved thread/i);
 });
 
 test('enter closes the picker before switching to the highlighted thread, and the current thread is not listed', async () => {
@@ -122,10 +122,11 @@ test('open mode has no deletion or selection keys, so no files are removed', asy
   try {
     const h = harness(f.current);
     // Ctrl+A moves the search cursor to the start, and Ctrl+D deletes the space after it.
-    h.steps.push(' ', 'z', '\x01', '\x04', ({ picker }) => {
+    // A query with '#' cannot match the random temp folder names in the thread paths.
+    h.steps.push(' ', '#', '\x01', '\x04', ({ picker }) => {
       const text = stripTerminalSequences(picker.render(120).join('\n'));
-      expect(text).not.toContain('Permanently delete');
-      expect(text).toContain('> z');
+      expect(text).not.toContain('cannot be undone');
+      expect(text).toContain('> #');
       expect(text).toContain('No matching threads');
     }, '\r', '\x1b');
     await h.run();
@@ -143,7 +144,7 @@ test('a cancelled switch is reported, and switch errors are reported without thr
     cancelled.onSwitch(async () => ({ cancelled: true }));
     cancelled.steps.push('\r');
     await cancelled.run();
-    expect(cancelled.notifications).toEqual([{ text: 'Opening the thread was cancelled.', level: 'info' }]);
+    expect(cancelled.notifications).toEqual([{ text: 'Open cancelled.', level: 'info' }]);
 
     const failed = harness(f.current);
     failed.onSwitch(async () => { throw new Error('session is locked'); });
@@ -189,10 +190,10 @@ test('ctrl+t shows the highlighted transcript, and enter after closing it still 
 test('/open refuses headless and non-terminal UI modes', async () => {
   const headless = harness(SessionManager.inMemory(), { hasUI: false });
   await headless.run();
-  expect(headless.notifications).toEqual([{ text: 'Opening a thread requires an interactive UI. Use /resume instead.', level: 'error' }]);
+  expect(headless.notifications).toEqual([{ text: '/open needs the interactive UI. Use /resume instead.', level: 'error' }]);
   const rpc = harness(SessionManager.inMemory(), { mode: 'rpc' });
   await rpc.run();
-  expect(rpc.notifications).toEqual([{ text: 'The thread picker requires the terminal UI.', level: 'error' }]);
+  expect(rpc.notifications).toEqual([{ text: 'The thread picker needs the terminal UI.', level: 'error' }]);
   expect(headless.idleWaits + rpc.idleWaits).toBe(0);
 });
 

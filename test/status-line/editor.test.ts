@@ -60,8 +60,8 @@ describe('status line editor', () => {
 
   test('falls back to sample data when live data is unavailable', () => {
     const h = mount(defaultConfig(), new Map(), false);
-    expect(h.text()).toContain('sample, live data unavailable');
-    expect(h.text()).toContain('discovered while the custom footer is on');
+    expect(h.text()).toContain('sample, no live data');
+    expect(h.text()).toContain('Turn the custom footer on to find extension statuses');
   });
 
   test('toggles modules and settings, then saves with Enter', () => {
@@ -71,7 +71,7 @@ describe('status line editor', () => {
     h.press('c');               // colour -> mono
     h.press(DOWN, ' ');         // new extension statuses hidden
     h.press(DOWN, ' ');         // first module (state) disabled
-    expect(h.text()).toContain('Custom footer off');
+    expect(h.text()).toContain("Off. Pi's built-in footer is used.");
     h.press(ENTER);
     const result = h.result() as StatusLineConfig;
     expect(result.enabled).toBe(false);
@@ -110,7 +110,7 @@ describe('status line editor', () => {
     expect(text).toContain('extension: plugin');
     expect(text).toContain('build ok');
     expect(text).toContain('extension: absent');
-    expect(text).toContain('(not set now)');
+    expect(text).toContain('(not set)');
     h.press(UP, UP, ' ', ENTER);
     const result = h.result() as StatusLineConfig;
     expect(result.items.map(item => item.id)).toContain('extension:absent');
@@ -161,7 +161,7 @@ describe('status line editor', () => {
     const dirty = mount();
     dirty.press(' ', ESC);
     expect(dirty.result()).toBe('pending');
-    expect(dirty.text()).toContain('Press Esc again');
+    expect(dirty.text()).toContain('Esc again to discard');
     dirty.press(ESC);
     expect(dirty.result()).toBeUndefined();
 
@@ -195,10 +195,10 @@ describe('status line editor', () => {
     config.items.push({ id: 'extension:absent', row: 2, enabled: false });
     const h = mount(config);
     h.press('t'); // select a module first
-    expect(h.text()).toContain('Select an external module');
+    expect(h.text()).toContain('Select an extension to set its colour');
     h.press('\x1b[F', 'T'); // original -> gray
     expect(h.text()).toContain('colour: gray');
-    expect(h.text()).toContain('(not set now)');
+    expect(h.text()).toContain('(not set)');
     h.press('t'); // gray -> original
     expect(h.text()).toContain('colour: original');
     expect(h.text()).not.toContain('Unsaved changes');
@@ -209,7 +209,7 @@ describe('status line editor', () => {
     expect(config.items.at(-1)).not.toHaveProperty('color');
     const mono = mount({ ...config, colorMode: 'mono' });
     mono.press('\x1b[F', 't');
-    expect(mono.text()).toContain('Switch colour mode with c');
+    expect(mono.text()).toContain('Press c to leave mono mode');
     mono.press(ENTER);
     expect((mono.result() as StatusLineConfig).items.at(-1)?.color).toBe('red');
   });

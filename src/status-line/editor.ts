@@ -5,13 +5,13 @@ import {
   type BuiltinModuleId, type ExternalColor, type Side, type StatusLineConfig, type StatusLineItem,
 } from './config.ts';
 import { pickerHeader } from '../picker-header.ts';
-import { renderStatusLine, sampleSnapshot, sanitizeInline, type StatusSnapshot } from './render.ts';
+import { renderStatusLine, sampleSnapshot, type StatusSnapshot } from './render.ts';
+import { sanitizeInline } from './sanitize.ts';
 
 export interface StatusLineEditorOptions {
   config: StatusLineConfig;
-  /** Live data, or undefined when unavailable. Called on every render. */
   liveSnapshot: () => StatusSnapshot | undefined;
-  /** Whether extension statuses can be discovered right now (the custom footer is mounted). */
+  /** True while the custom footer is mounted. */
   discoveryAvailable: boolean;
 }
 
@@ -19,14 +19,14 @@ const SETTINGS = ['enabled', 'colorMode', 'showNew'] as const;
 const MAX_VISIBLE_ITEMS = 8;
 const EXTERNAL_COLOR_CHOICES: (ExternalColor | undefined)[] = [undefined, ...Object.keys(EXTERNAL_COLORS) as ExternalColor[]];
 const COLOR_LABELS: Record<StatusLineConfig['colorMode'], string> = {
-  colorful: 'colourful (varied theme colours)',
-  theme: 'theme (accent + warnings only)',
-  mono: 'monochrome (no colour)',
+  colorful: 'colourful',
+  theme: 'theme accents',
+  mono: 'no colour',
 };
 
 export const EDITOR_HINTS = [
-  '↑↓ select', 'Space toggle', 'Shift+↑↓ or [ ] reorder', '←→ side', '1–9 row', '+/- row', 's add separator', 'Del remove separator', 'c colour', 'p preview',
-  't/T external colour', 'r reset', 'Enter/Ctrl+S save', 'Esc cancel',
+  '↑↓ select', 'Space toggle', '[ ] move', '←→ side', '1–9 +/- row', 's separator', 'Del remove', 'c colour', 't/T item colour',
+  'p preview', 'r reset', 'Enter save', 'Esc cancel',
 ];
 
 function sortByPlacement(items: StatusLineItem[]): StatusLineItem[] {
@@ -113,19 +113,19 @@ export class StatusLineEditor implements Component {
   private cycleExternalColor(direction: -1 | 1): void {
     const item = this.draft.items[this.cursor - SETTINGS.length];
     if (!item || extensionKey(item.id) === undefined) {
-      this.say('Select an external module to change its colour.');
+      this.say('Select an extension to set its colour.');
       return;
     }
     const index = EXTERNAL_COLOR_CHOICES.indexOf(item.color);
     const color = EXTERNAL_COLOR_CHOICES[(index + direction + EXTERNAL_COLOR_CHOICES.length) % EXTERNAL_COLOR_CHOICES.length];
     if (color === undefined) delete item.color;
     else item.color = color;
-    this.say(`External module colour: ${color ?? 'original'}.${this.draft.colorMode === 'mono' ? ' Switch colour mode with c to see it.' : ''}`);
+    this.say(`Colour: ${color ?? 'original'}.${this.draft.colorMode === 'mono' ? ' Press c to leave mono mode.' : ''}`);
   }
 
   private move(direction: -1 | 1): void {
     const index = this.cursor - SETTINGS.length;
-    if (index < 0) { this.say('Select a module to reorder it.'); return; }
+    if (index < 0) { this.say('Select a module first.'); return; }
     const items = this.draft.items;
     const item = items[index]!;
     const neighbour = items[index + direction];
@@ -159,7 +159,7 @@ export class StatusLineEditor implements Component {
 
   private addSeparator(): void {
     if (this.draft.items.length >= MAX_ITEMS) {
-      this.say(`The status line supports at most ${MAX_ITEMS} items.`, 'warning');
+      this.say(`At most ${MAX_ITEMS} items.`, 'warning');
       return;
     }
     const ids = new Set(this.draft.items.map(item => item.id));
@@ -192,7 +192,7 @@ export class StatusLineEditor implements Component {
     if (matchesKey(data, Key.escape)) {
       if (this.dirty && !wasArmed) {
         this.cancelArmed = true;
-        this.say('Unsaved changes. Press Esc again to discard, or Enter to save.', 'warning');
+        this.say('Unsaved changes. Esc again to discard, Enter to save.', 'warning');
       } else this.finish(undefined);
       this.tui.requestRender();
       return;
@@ -223,7 +223,7 @@ export class StatusLineEditor implements Component {
       this.visibilityOverrides.clear();
       this.draft = this.withPresentKeys(defaultConfig());
       this.cursor = Math.min(this.cursor, this.rowCount - 1);
-      this.say('Defaults restored in the editor. Enter saves, Esc discards.');
+      this.say('Defaults restored. Enter to save.');
     } else return;
     this.tui.requestRender();
   }
@@ -238,9 +238,9 @@ export class StatusLineEditor implements Component {
       try {
         const live = this.options.liveSnapshot();
         if (live) return { data: live, label: 'live' };
-      } catch { /* fall through to the sample */ }
+      } catch {}
     }
-    return { data: sampleSnapshot(statuses), label: this.preview === 'live' ? 'sample, live data unavailable' : 'sample' };
+    return { data: sampleSnapshot(statuses), label: this.preview === 'live' ? 'sample, no live data' : 'sample' };
   }
 
   private itemLabel(item: StatusLineItem, statuses: ReadonlyMap<string, string>): { label: string; detail: string } {
@@ -250,7 +250,7 @@ export class StatusLineEditor implements Component {
     const text = statuses.get(key);
     return {
       label: `extension: ${sanitizeInline(key, false)}`,
-      detail: `colour: ${item.color ?? 'original'} · ${text === undefined ? '(not set now)' : sanitizeInline(text, false)}`,
+      detail: `colour: ${item.color ?? 'original'} · ${text === undefined ? '(not set)' : sanitizeInline(text, false)}`,
     };
   }
 
@@ -266,7 +266,7 @@ export class StatusLineEditor implements Component {
     const state = this.dirty ? t.fg('warning', 'Unsaved changes') : t.fg('muted', 'Saved');
     for (const line of pickerHeader(t.bold(t.fg('accent', 'Status line')), [state], inner)) add(line);
     const { data, label } = this.previewData();
-    add(t.fg('muted', `Preview (${label}) · p toggles live/sample`));
+    add(t.fg('muted', `Preview (${label})`));
     if (this.draft.enabled) {
       const preview = renderStatusLine(data, this.draft, t, inner);
       const previewLimit = Math.max(1, Math.min(4, Math.floor((this.tui.terminal?.rows ?? 40) / 8)));
@@ -274,9 +274,9 @@ export class StatusLineEditor implements Component {
       const before = renderStatusLine(data, { ...this.draft, items: this.draft.items.filter(item => item.row < selectedRow),
         showNewExtensionStatuses: false }, t, inner).length;
       const start = Math.max(0, Math.min(before, preview.length - previewLimit));
-      for (const line of preview.length ? preview.slice(start, start + previewLimit) : [t.fg('muted', '(no modules have data to show)')]) add(line);
+      for (const line of preview.length ? preview.slice(start, start + previewLimit) : [t.fg('muted', '(nothing to show)')]) add(line);
       if (preview.length > previewLimit) add(t.fg('muted', `Preview lines ${start + 1}–${Math.min(start + previewLimit, preview.length)} of ${preview.length}`));
-    } else add(t.fg('warning', 'Custom footer off. Pi\'s built-in footer is used.'));
+    } else add(t.fg('warning', 'Off. Pi\'s built-in footer is used.'));
     add();
 
     const statuses = this.presentStatuses();
@@ -295,7 +295,7 @@ export class StatusLineEditor implements Component {
     const itemIndex = this.cursor - SETTINGS.length;
     const total = this.draft.items.length;
     const hints = wrapTextWithAnsi(t.fg('dim', EDITOR_HINTS.join(' • ')), inner);
-    // Leave room for Pi's footer and space around the custom editor on short terminals.
+    // Leave room for Pi's footer on short terminals.
     const height = this.tui.terminal ? Math.max(1, this.tui.terminal.rows - 5) : Infinity;
     const groups = new Set(this.draft.items.map(item => `${item.row}:${item.side ?? 'left'}`)).size;
     const reserved = hints.length + 3 + Math.min(groups, MAX_VISIBLE_ITEMS) + Number(Boolean(this.notice)) + Number(!this.options.discoveryAvailable);
@@ -317,7 +317,7 @@ export class StatusLineEditor implements Component {
     }
     add(t.fg('muted', end < total ? `  ↓ ${total - end} more` : ''));
     if (!this.options.discoveryAvailable) {
-      add(t.fg('muted', 'Extension statuses are discovered while the custom footer is on.'));
+      add(t.fg('muted', 'Turn the custom footer on to find extension statuses.'));
     }
     if (this.notice) add(t.fg(this.notice.kind, this.notice.text));
     for (const line of hints) add(line);

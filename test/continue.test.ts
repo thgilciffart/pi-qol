@@ -75,7 +75,7 @@ describe('continue an interrupted turn', () => {
     await h.command();
     expect(h.sent).toHaveLength(0);
     expect(h.notices.at(-1)?.type).toBe('info');
-    expect(h.notices.at(-1)?.message).toMatch(/conversation|message first/i);
+    expect(h.notices.at(-1)?.message).toMatch(/nothing to continue/i);
   });
 
   test('conversation history from another branch does not make the active branch continuable', async () => {

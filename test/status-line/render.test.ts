@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { visibleWidth } from '@earendil-works/pi-tui';
 import { EXTERNAL_COLORS, defaultConfig, type StatusLineConfig } from '../../src/status-line/config.ts';
-import { formatCwd, formatTokens, renderStatusLine, sanitizeInline } from '../../src/status-line/render.ts';
+import { formatCwd, formatTokens, renderStatusLine } from '../../src/status-line/render.ts';
+import { sanitizeInline } from '../../src/status-line/sanitize.ts';
 import { fakeTheme, snapshot, strip } from './helpers.ts';
 
 function config(overrides: Partial<StatusLineConfig> = {}): StatusLineConfig {

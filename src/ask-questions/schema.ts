@@ -1,10 +1,4 @@
-/**
- * Model-facing schemas for the `ask_user` tool.
- *
- * The parameter schema is deliberately forgiving: almost every field is
- * optional so the model can ask a quick question without ceremony. The pure
- * normalization layer in `questions.ts` applies the defaults.
- */
+// Most fields are optional. normalizeQuestions in questions.ts applies the defaults.
 import { Type, type Static } from "typebox";
 
 export const QuestionOptionSchema = Type.Object({
@@ -14,11 +8,11 @@ export const QuestionOptionSchema = Type.Object({
 		}),
 	),
 	label: Type.String({
-		description: "Display label for the option. Keep it short.",
+		description: "Short label for the option.",
 	}),
 	description: Type.Optional(
 		Type.String({
-			description: "Optional explanation shown under the label.",
+			description: "Explanation shown under the label.",
 		}),
 	),
 	selected: Type.Optional(
@@ -31,12 +25,12 @@ export const QuestionOptionSchema = Type.Object({
 export const QuestionSchema = Type.Object({
 	id: Type.Optional(
 		Type.String({
-			description: 'Stable identifier used in the result, e.g. "scope". Defaults to q1, q2, ...',
+			description: 'Id used in the result, such as "scope". Defaults to q1, q2, and so on.',
 		}),
 	),
 	label: Type.Optional(
 		Type.String({
-			description: 'Short tab label, e.g. "Scope" (defaults to "Q1", "Q2", ...).',
+			description: 'Short tab label, such as "Scope". Defaults to Q1, Q2, and so on.',
 		}),
 	),
 	question: Type.String({
@@ -44,52 +38,52 @@ export const QuestionSchema = Type.Object({
 	}),
 	header: Type.Optional(
 		Type.String({
-			description: "Optional context or instructions shown under the question.",
+			description: "Context shown under the question.",
 		}),
 	),
 	options: Type.Optional(
 		Type.Array(QuestionOptionSchema, {
 			description:
-				"Choices to offer. Omit or leave empty for a free-form question where the user types an answer.",
+				"Choices to offer. Omit for a free-text question.",
 		}),
 	),
 	multiple: Type.Optional(
 		Type.Boolean({
-			description: "Allow multiple listed options (default: false). One typed answer can accompany either mode.",
+			description: "Allow more than one option (default: false).",
 		}),
 	),
 	allowOther: Type.Optional(
 		Type.Boolean({
 			description:
-				'Show a "Type something…" entry for one typed answer, alone or alongside selected options (default: true).',
+				'Offer a "Type something…" entry for one typed answer next to the options (default: true).',
 		}),
 	),
 	required: Type.Optional(
 		Type.Boolean({
 			description:
-				"Require an answer before the questionnaire can be submitted (default: true). Optional questions can be skipped.",
+				"Require an answer before submit (default: true).",
 		}),
 	),
 	min: Type.Optional(
 		Type.Integer({
 			minimum: 1,
-			description: "Minimum number of selections for a multiple-choice question.",
+			description: "Minimum selections for a multi-select question.",
 		}),
 	),
 	max: Type.Optional(
 		Type.Integer({
 			minimum: 1,
-			description: "Maximum number of selections for a multiple-choice question.",
+			description: "Maximum selections for a multi-select question.",
 		}),
 	),
 	placeholder: Type.Optional(
 		Type.String({
-			description: "Placeholder shown in the free-form editor when it is empty.",
+			description: "Placeholder for the empty text editor.",
 		}),
 	),
 	otherLabel: Type.Optional(
 		Type.String({
-			description: 'Custom label for the typed-answer entry (default: "Type something…").',
+			description: 'Label for the typed-answer entry (default: "Type something…").',
 		}),
 	),
 });
@@ -97,30 +91,30 @@ export const QuestionSchema = Type.Object({
 export const AskUserParamsSchema = Type.Object({
 	title: Type.Optional(
 		Type.String({
-			description: "Optional title shown above the questionnaire.",
+			description: "Title shown above the questionnaire.",
 		}),
 	),
 	submitLabel: Type.Optional(
 		Type.String({
-			description: 'Label of the final submit entry (default: "Submit").',
+			description: 'Label of the submit entry (default: "Submit").',
 		}),
 	),
 	questions: Type.Array(QuestionSchema, {
 		minItems: 1,
 		maxItems: 12,
 		description:
-			"Questions to ask, in order. Each question gets its own tab; the user can move between tabs freely.",
+			"Questions to ask, in order. Each one gets its own tab.",
 	}),
 	mode: Type.Optional(
 		Type.Union([Type.Literal("urgent"), Type.Literal("background")], {
 			description:
-				'"urgent" blocks further work until the questionnaire is answered or cancelled. "background" (default) returns immediately and injects answers as steering at the next model/tool boundary (interactive TUI only; other interactive modes wait). Takes precedence over noWait. Only one background questionnaire can be open at a time.',
+				'"urgent" waits until the user answers or cancels. "background" (default) returns at once, and the answers arrive as steering at the next model or tool boundary. Background works only in the terminal UI. Other modes wait. Overrides noWait. Only one background questionnaire can be open at a time.',
 		}),
 	),
 	noWait: Type.Optional(
 		Type.Boolean({
 			description:
-				"Compatibility alias: true selects background mode, false selects urgent mode. Prefer mode; an explicit mode takes precedence.",
+				"Old alias. true means background, false means urgent. Prefer mode, which wins.",
 		}),
 	),
 });
@@ -132,7 +126,7 @@ export const AskUserOutputSchema = Type.Object({
 	pending: Type.Optional(
 		Type.Boolean({
 			description:
-				"True when the questionnaire is still open in background mode; answers arrive as a steering message.",
+				"True while a background questionnaire is open. Answers arrive as a steering message.",
 		}),
 	),
 	answers: Type.Array(

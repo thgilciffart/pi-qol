@@ -100,7 +100,7 @@ describe('native auto-name model picker', () => {
   });
 
   test('RPC uses the supported string picker and retains the current-model option', async () => {
-    const h = fixture({ mode: 'rpc', rpcSelection: 'current (use the chat model)' });
+    const h = fixture({ mode: 'rpc', rpcSelection: 'current (chat model)' });
     expect(await h.result).toBe('current');
     expect(h.customCalls()).toBe(0);
     expect(h.stringSelects[0].values).toContain('openai/beta-title');

@@ -497,7 +497,7 @@ describe('/plugins', () => {
     await rm(join(h.agentDir, 'extensions'), { recursive: true });
     await rm(join(h.cwd, '.pi', 'extensions'), { recursive: true });
     await h.run();
-    expect(h.notices.at(-1)?.message).toBe('No installed Pi extensions found.');
+    expect(h.notices.at(-1)?.message).toBe('No extensions installed.');
     expect(h.frames).toEqual([]);
     expect(h.reloads()).toBe(0);
   });

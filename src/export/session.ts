@@ -57,7 +57,7 @@ export function conversationOnly(data: SessionData): SessionData {
     entries.push({ type: 'message', id: entry.id, parentId, timestamp: entry.timestamp, message: cleanMessage });
     parentId = entry.id;
   }
-  if (!entries.length) throw new Error('No user or assistant conversation to export on the active branch.');
+  if (!entries.length) throw new Error('No conversation on the active branch.');
   const header = Object.fromEntries(['type', 'version', 'id', 'timestamp'].filter(key => data.header?.[key] !== undefined).map(key => [key, data.header![key]]));
   return { header, entries, leafId: parentId };
 }

@@ -1,21 +1,18 @@
 import { join } from 'node:path';
 import { getAgentDir, type ExtensionAPI, type ExtensionCommandContext, type ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { errorMessage } from '../shared.ts';
-import { parseQolArgs, qolCompletions, targetLabel } from './commands.ts';
+import { parseQolArgs, qolCompletions } from './commands.ts';
 import {
   cloneQolConfig, defaultQolConfig, describeFeatures, expandFeatures, loadQolConfig, sameFeatures, saveQolConfig,
   setDomainEnabled, setFeatureEnabled, storeFeatures, type QolConfig,
 } from './config.ts';
 import { QolEditor, type QolEditorResult } from './editor.ts';
-import type { QolTarget } from './features.ts';
+import { targetLabel, type QolTarget } from './features.ts';
 import { createCommandRegistry, type CommandRegistry } from './registry.ts';
 
 export interface QolCommandOptions {
-  /** Settings file. Defaults to `<agent dir>/pi-qol/qol.json`. */
   configPath?: string;
-  /** Handlers collected while enabled features registered; opens their settings UIs. */
   registry?: CommandRegistry;
-  /** Problem found in the settings file at extension load, reported once per session. */
   loadError?: string;
 }
 
@@ -23,11 +20,6 @@ export { describeFeatures, loadQolConfig, loadQolConfigSync, saveQolConfig, vali
 export { DOMAINS, FEATURES, featuresForDomain } from './features.ts';
 export { createCommandRegistry, wrapCommandRegistration } from './registry.ts';
 
-/**
- * The /qol command: tabbed settings for the bundled features, plus headless
- * /qol status and /qol on|off so a broken setup can be recovered without the
- * editor. Always registered, even when every feature is off.
- */
 export default function qolCommand(pi: ExtensionAPI, options: QolCommandOptions = {}): void {
   const configPath = options.configPath ?? join(getAgentDir(), 'pi-qol', 'qol.json');
   const registry = options.registry ?? createCommandRegistry();
@@ -36,26 +28,26 @@ export default function qolCommand(pi: ExtensionAPI, options: QolCommandOptions 
   function reportLoadError(ctx: ExtensionContext): void {
     if (!options.loadError || errorReported || !ctx.hasUI) return;
     errorReported = true;
-    ctx.ui.notify(`${options.loadError}\nEvery bundled feature is on. The file was not changed; fix it or run /qol reset.`, 'warning');
+    ctx.ui.notify(`${options.loadError}\nAll features are on. Fix the file or run /qol reset.`, 'warning');
   }
 
   pi.on('session_start', (_event, ctx) => reportLoadError(ctx));
 
   async function persist(next: QolConfig, ctx: ExtensionCommandContext, backupExisting: boolean): Promise<void> {
     const backup = await saveQolConfig(configPath, next, { backupExisting });
-    if (backup) ctx.ui.notify(`Kept a copy of the previous invalid settings at ${backup}.`, 'info');
+    if (backup) ctx.ui.notify(`Backed up the bad settings file to ${backup}.`, 'info');
   }
 
-  /** Saved settings only take effect when features register again at load. */
+  /** Features register only at load, so saved settings need a reload. */
   async function reload(ctx: ExtensionCommandContext): Promise<void> {
     if (!ctx.isIdle() || ctx.hasPendingMessages()) {
-      ctx.ui.notify('pi-qol settings saved. Run /reload when Pi is idle to apply them.', 'info');
+      ctx.ui.notify('Saved. Run /reload when Pi is idle.', 'info');
       return;
     }
     try {
       await ctx.reload();
     } catch (error) {
-      ctx.ui.notify(`pi-qol settings saved, but reload failed: ${errorMessage(error)} Run /reload to retry.`, 'error');
+      ctx.ui.notify(`Saved, but reload failed: ${errorMessage(error)} Run /reload.`, 'error');
     }
   }
 
@@ -78,11 +70,11 @@ export default function qolCommand(pi: ExtensionAPI, options: QolCommandOptions 
   async function reset(ctx: ExtensionCommandContext): Promise<void> {
     const loaded = await loadQolConfig(configPath);
     if (loaded.status !== 'invalid' && sameFeatures(loaded.config, defaultQolConfig())) {
-      ctx.ui.notify('Every bundled feature is already on.', 'info');
+      ctx.ui.notify('All features are already on.', 'info');
       return;
     }
     await persist(defaultQolConfig(), ctx, loaded.status === 'invalid');
-    ctx.ui.notify('All bundled features on.', 'info');
+    ctx.ui.notify('All features on.', 'info');
     await reload(ctx);
   }
 
@@ -103,7 +95,7 @@ export default function qolCommand(pi: ExtensionAPI, options: QolCommandOptions 
             feature.settingsCommand !== undefined && registry.command(feature.id, feature.settingsCommand) !== undefined,
         }, done));
       if (result.kind === 'cancel') {
-        ctx.ui.notify('pi-qol feature changes discarded.', 'info');
+        ctx.ui.notify('Changes discarded.', 'info');
         if (settingsReloadPending) await reload(ctx);
         return;
       }
@@ -112,12 +104,10 @@ export default function qolCommand(pi: ExtensionAPI, options: QolCommandOptions 
         const command = result.feature.settingsCommand
           ? registry.command(result.feature.id, result.feature.settingsCommand) : undefined;
         if (!command) {
-          ctx.ui.notify(`The ${result.feature.label} settings open when the feature is enabled and reloaded.`, 'info');
+          ctx.ui.notify(`${result.feature.label} settings open after you turn it on and save.`, 'info');
           continue;
         }
-        // Reuse the feature's own settings UI rather than duplicating its config.
-        // A nested plugin picker can request a reload. Defer it until this
-        // editor closes so its context and unsaved feature choices stay valid.
+        // Defer a nested reload until this editor closes, so its context and draft stay valid.
         const nestedContext = new Proxy(ctx, {
           get(target, property, receiver) {
             if (property === 'reload') return async () => { settingsReloadPending = true; };
@@ -130,12 +120,12 @@ export default function qolCommand(pi: ExtensionAPI, options: QolCommandOptions 
       }
       const next = storeFeatures(result.features);
       if (loaded.status !== 'invalid' && sameFeatures(loaded.config, next)) {
-        ctx.ui.notify('pi-qol settings unchanged.', 'info');
+        ctx.ui.notify('No changes.', 'info');
         if (settingsReloadPending) await reload(ctx);
         return;
       }
       await persist(next, ctx, loaded.status === 'invalid');
-      ctx.ui.notify('pi-qol settings saved.', 'info');
+      ctx.ui.notify('Saved.', 'info');
       await reload(ctx);
       return;
     }
@@ -155,7 +145,7 @@ export default function qolCommand(pi: ExtensionAPI, options: QolCommandOptions 
         if (ctx.hasUI && ctx.mode === 'tui') return openEditor(ctx);
         const loaded = await loadQolConfig(configPath);
         ctx.ui.notify(
-          `${describeFeatures(loaded.config, configPath, loaded.status === 'invalid' ? loaded.error : undefined)}\nThe settings editor needs the terminal UI.`,
+          `${describeFeatures(loaded.config, configPath, loaded.status === 'invalid' ? loaded.error : undefined)}\nThe editor needs the terminal UI.`,
           'info',
         );
       }
@@ -163,7 +153,7 @@ export default function qolCommand(pi: ExtensionAPI, options: QolCommandOptions 
   }
 
   pi.registerCommand('qol', {
-    description: 'Configure pi-qol bundled features',
+    description: 'Turn pi-qol features on or off',
     getArgumentCompletions: qolCompletions,
     handler: async (args, ctx) => {
       try { await command(args, ctx); }

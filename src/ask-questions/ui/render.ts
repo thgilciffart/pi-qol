@@ -1,8 +1,3 @@
-/**
- * Rendering for the questionnaire component. Every function draws from a
- * read-only snapshot of the component state, so layout stays separate from
- * key handling.
- */
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { type Component, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import {
@@ -31,7 +26,7 @@ const NOTICE_COLORS: Record<NoticeKind, "muted" | "warning" | "error" | "success
 	success: "success",
 };
 
-/** Everything the renderer reads. `tab === questions.length` is the review tab. */
+/** `tab === questions.length` is the review tab. */
 export interface QuestionnaireView {
 	title?: string;
 	submitLabel: string;
@@ -41,12 +36,11 @@ export interface QuestionnaireView {
 	cursor: number;
 	submitCursor: number;
 	notice?: Notice;
-	/** Editor for the current question's typed answer. */
 	editor: Component;
 	draftEmpty: boolean;
 }
 
-/** Appends wrapped lines; continuation lines are indented to the prefix width. */
+/** Indents wrapped lines to the prefix width. */
 class Lines {
 	readonly lines: string[] = [];
 	constructor(readonly width: number) {}
@@ -63,7 +57,6 @@ class Lines {
 		});
 	}
 
-	/** Embed a child component indented by `indent` columns. */
 	embed(component: Component, indent: number): void {
 		const pad = " ".repeat(indent);
 		for (const line of component.render(Math.max(1, this.width - 2))) {

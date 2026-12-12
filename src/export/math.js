@@ -27,8 +27,7 @@
     return `<span class="better-export-math" data-latex="${escape(token.text.trim())}"${interaction}>${rendered}</span>`;
   }
 
-  // Replace selected rendered math with its source, including selections that
-  // start or end inside an equation. Leave ordinary browser copying alone.
+  // Copy selected math as LaTeX source. Plain selections copy normally.
   document.addEventListener('copy', (event) => {
     if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) return;
     const selection = window.getSelection();
@@ -88,7 +87,7 @@
       }
       status.textContent = 'LaTeX copied';
     } catch {
-      status.textContent = 'Could not copy. Select the equation and copy it manually.';
+      status.textContent = 'Copy failed. Select the equation and copy it.';
     }
     clearTimeout(statusTimer);
     statusTimer = setTimeout(() => { status.textContent = ''; }, 3000);

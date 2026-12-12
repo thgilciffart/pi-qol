@@ -1,9 +1,3 @@
-/**
- * Pure questionnaire model: normalization, validation, and formatting.
- *
- * Everything in this file is free of UI and Pi runtime imports so it can be
- * unit tested and reasoned about in isolation.
- */
 import type { AskUserOutput, AskUserParams } from "./schema.ts";
 
 export const DEFAULT_SUBMIT_LABEL = "Submit";
@@ -32,9 +26,7 @@ export interface NormalizedQuestion {
 }
 
 export interface AnswerEntry {
-	/** Machine-readable value. */
 	value: string;
-	/** Human-readable label. */
 	label: string;
 	/** True when the user typed this answer. */
 	custom: boolean;
@@ -50,19 +42,13 @@ export interface QuestionAnswer {
 
 export interface AskResult {
 	cancelled: boolean;
-	/** True when the questionnaire is still open in the background (noWait). */
 	pending?: boolean;
 	answers: QuestionAnswer[];
 }
 
 export type AnswerStatus = "complete" | "partial" | "skipped" | "unanswered";
 
-/**
- * Apply defaults and derive stable ids/tab labels.
- *
- * Questions without options become free-form questions. Duplicate or missing
- * ids are repaired so the result is always addressable.
- */
+/** Applies defaults and makes every id unique. */
 export function normalizeQuestions(params: AskUserParams): NormalizedQuestion[] {
 	const used = new Set<string>();
 	return params.questions.map((raw, index) => {
@@ -82,8 +68,6 @@ export function normalizeQuestions(params: AskUserParams): NormalizedQuestion[] 
 			selected: option.selected ?? false,
 		}));
 		const freeForm = options.length === 0;
-		// Free-form questions always hold exactly one typed answer, so
-		// multiple/min/max do not apply to them.
 		const multiple = freeForm ? false : (raw.multiple ?? false);
 
 		return {
@@ -93,7 +77,6 @@ export function normalizeQuestions(params: AskUserParams): NormalizedQuestion[] 
 			header: raw.header,
 			options,
 			multiple,
-			// A free-form question is always typed, so `allowOther` is irrelevant there.
 			allowOther: freeForm ? true : (raw.allowOther ?? true),
 			required: raw.required ?? true,
 			min: multiple ? raw.min : undefined,
@@ -104,7 +87,6 @@ export function normalizeQuestions(params: AskUserParams): NormalizedQuestion[] 
 	});
 }
 
-/** Create an answer object for a question, filling in display metadata. */
 export function makeAnswer(
 	question: NormalizedQuestion,
 	entries: AnswerEntry[],
@@ -119,7 +101,6 @@ export function makeAnswer(
 	};
 }
 
-/** Validation error for one answer, or null when the answer is acceptable. */
 export function answerError(
 	question: NormalizedQuestion,
 	answer: QuestionAnswer | undefined,
@@ -147,7 +128,6 @@ export function answerError(
 	return null;
 }
 
-/** All validation errors for a questionnaire, in question order. */
 export function collectAnswerErrors(
 	questions: NormalizedQuestion[],
 	answers: ReadonlyMap<string, QuestionAnswer>,
@@ -162,7 +142,6 @@ export function collectAnswerErrors(
 	return errors;
 }
 
-/** Status used for tab icons and the review tab. */
 export function answerStatus(
 	question: NormalizedQuestion,
 	answer: QuestionAnswer | undefined,
@@ -177,10 +156,7 @@ export function answerStatus(
 	return "complete";
 }
 
-/**
- * Build the ordered result. Unanswered optional questions are reported as
- * skipped so the caller never has to infer intent from an empty list.
- */
+/** Reports unanswered optional questions as skipped. */
 export function buildResult(
 	questions: NormalizedQuestion[],
 	answers: ReadonlyMap<string, QuestionAnswer>,
@@ -198,7 +174,6 @@ export function buildResult(
 	};
 }
 
-/** Machine-readable result matching the tool's `outputSchema`. */
 export function toStructuredOutput(result: AskResult): AskUserOutput {
 	return {
 		cancelled: result.cancelled,
@@ -216,7 +191,6 @@ export function toStructuredOutput(result: AskResult): AskUserOutput {
 	};
 }
 
-/** Compact, model-facing summary of the answers. */
 export function formatAnswersText(result: AskResult): string {
 	if (result.cancelled) {
 		return "The user cancelled the questionnaire before submitting.";
@@ -250,10 +224,6 @@ export function formatAnswersText(result: AskResult): string {
 		.join("\n");
 }
 
-/**
- * Visible window for a list that does not fit on screen. Keeps the cursor
- * inside a fixed-size window and reports how many entries are hidden.
- */
 export function windowRange(
 	total: number,
 	cursor: number,

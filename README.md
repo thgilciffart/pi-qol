@@ -17,7 +17,7 @@ Extra commands and shortcuts for [Pi](https://pi.dev).
 - [`/ephemeral`](#start-an-ephemeral-chat) starts a chat that is not saved.
 - [Ctrl+F and `/find`](#search-the-session) search the current session.
 - [Ctrl+D in `/tree`](#trim-the-session) cuts part of the session tree.
-- [File preview](#preview-files) shows a file beside the chat.
+- [Sidebar](#sidebar) opens files and side chats in tabs beside the chat.
 - [`/open`](#open-a-thread) switches to a saved thread.
 - [`/delete` and `/delete-threads`](#delete-threads) delete saved threads.
 - [`/better-export`](#export-a-chat) saves the chat as HTML.
@@ -198,20 +198,35 @@ If the cut includes where you are now, Pi moves you to the kept point first. If 
 
 Before the cut, pi-qol copies the session file to a `pi-qol-trim` folder in the system temp folder and shows the path. Ephemeral chats have no file, so they get no copy.
 
-## Preview files
+## Sidebar
 
-In fullscreen mode, click a file link in the chat. The file opens on the right, with line numbers. The chat stays on the left.
+In fullscreen mode, open files and side chats in tabs beside the chat.
 
-You can also run `/preview <path>`. Add `:42` to open at line 42. Run `/preview` with no path to close the pane.
+- Click a file link in the chat, or run `/preview <path>` (add `:42` or `#L42` to open at line 42).
+- Press **Ctrl+Alt+B** or run `/preview` with no path to open the launcher. It lists saved side chats, files mentioned in the chat, and searches git-tracked project files as you type.
+- Run `/side [prompt]` or pick **+ New side chat** in the launcher to start a side chat from your current point in the conversation.
 
 | Key | Effect |
 | --- | --- |
-| Up, Down, Page Up, Page Down, Home, End, wheel | Scroll. |
-| Escape, `q`, or click **← back** | Close. |
-| Tab | Go back to the chat. Click the pane to return. |
-| `c` | Copy the path. |
+| Up, Down, Page Up, Page Down, Home, End, wheel | Scroll (`j`, `k`, and Space also scroll files). |
+| `p`, Ctrl+P, `v`, Ctrl+Shift+V | Switch Markdown files between source and rendered preview. |
+| Drag text | Select and copy without line numbers. Wrapped lines rejoin. |
+| Ctrl+A | Copy the whole file or side chat. |
+| `+`, `-`, or drag the left edge | Make the sidebar wider or narrower. |
+| Ctrl+Page Up, Ctrl+Page Down, Alt+`[`, Alt+`]` | Switch tabs. |
+| Ctrl+W, or click `×` | Close the tab. |
+| Click `+` | Open the launcher tab. |
+| Ctrl+Alt+B, or click `›` / `‹` | Collapse or expand the sidebar. |
+| Tab | Go back to the main chat. Click the sidebar to return. |
+| Escape | Close a file or launcher tab; in a side chat, stop streaming or return to the main chat. |
 
-pi-qol asks the model to write file paths as links, such as `[README.md](README.md)`. Web links still open in the browser. Links need a terminal that Pi detects as supporting them, such as kitty, Ghostty, WezTerm, or iTerm2.
+Side chats run a separate agent starting from a copy of your conversation at the current branch point. They are asked not to edit files unless you ask in the side chat. Saved side chats live next to the parent session under `sidechats/<session>/` so they do not clutter `/open`; empty ones are discarded on close.
+
+pi-qol remembers the sidebar width and whether Markdown opens rendered, in `~/.pi/agent/pi-qol/sidebar.json`. A link to a line always opens the source.
+
+kitty and some other terminals use Ctrl+Shift+V to paste, so Pi never sees it. Use `p`, Ctrl+P, or `v` there.
+
+pi-qol asks the model to write file paths as links, such as `[README.md](README.md)`. Clicking links inside previewed Markdown or side chats works too. Web links still open in the browser. Links need a terminal that Pi detects as supporting them, such as kitty, Ghostty, WezTerm, or iTerm2.
 
 ## Open a thread
 

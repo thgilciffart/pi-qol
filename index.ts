@@ -7,7 +7,7 @@ import goal from './src/goal.ts';
 import threads from './src/threads.ts';
 import navigator from './src/navigator.ts';
 import trim from './src/trim.ts';
-import preview from './src/preview.ts';
+import preview from './src/sidebar/index.ts';
 import autoName from './src/auto-name.ts';
 import continueTurn from './src/continue.ts';
 import thinking from './src/thinking.ts';

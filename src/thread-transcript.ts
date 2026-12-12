@@ -239,6 +239,121 @@ const BUILT_IN_TOOLS: Record<string, keyof typeof PiAgent> = {
   ls: 'createLsToolDefinition', powershell: 'createPowerShellToolDefinition',
 };
 
+/** Draws transcript items with Pi's message components, falling back to plain text. */
+export class ItemRenderer {
+  private bodies: (Body | undefined)[] = [];
+  private renderers = new Map<string, ToolRenderers | undefined>();
+
+  constructor(private options: { theme: Theme; tui: TUI; cwd: string }) {}
+
+  private toolRenderers(name: string): ToolRenderers | undefined {
+    if (this.renderers.has(name)) return this.renderers.get(name);
+    let renderers: ToolRenderers | undefined;
+    const factory = BUILT_IN_TOOLS[name] && agent[BUILT_IN_TOOLS[name]];
+    if (typeof factory === 'function') {
+      try {
+        const definition = (factory as (cwd: string) => ToolRenderers)(this.options.cwd);
+        renderers = { renderShell: definition.renderShell, renderCall: definition.renderCall, renderResult: definition.renderResult };
+      } catch { renderers = undefined; }
+    }
+    this.renderers.set(name, renderers);
+    return renderers;
+  }
+
+  private nativeComponent(item: TranscriptItem): Expandable | undefined {
+    const markdown = getMarkdownTheme();
+    switch (item.kind) {
+      case 'user': return agent.UserMessageComponent && new agent.UserMessageComponent(item.text, markdown);
+      case 'assistant': return agent.AssistantMessageComponent && new agent.AssistantMessageComponent(item.message, false, markdown);
+      case 'tool': {
+        if (!agent.ToolExecutionComponent) return undefined;
+        const component = new agent.ToolExecutionComponent(item.name, item.id, item.args, { showImages: false },
+          this.toolRenderers(item.name), this.options.tui, this.options.cwd);
+        if (item.result) component.updateResult(item.result);
+        else if (item.interrupted) component.updateResult({ content: [{ type: 'text', text: item.interrupted }], isError: true });
+        return component;
+      }
+      case 'bash': {
+        if (!agent.BashExecutionComponent) return undefined;
+        const component = new agent.BashExecutionComponent(item.command, this.options.tui, item.excludeFromContext);
+        if (item.output) component.appendOutput(item.output);
+        component.setComplete(item.exitCode, item.cancelled, item.truncated ? { truncated: true } as never : undefined, item.fullOutputPath);
+        return component;
+      }
+      case 'custom': return agent.CustomMessageComponent && new agent.CustomMessageComponent({ role: 'custom', customType: item.customType,
+        content: item.content as never, display: item.display, details: item.details, timestamp: item.timestamp }, undefined, markdown);
+      // Pi has no component for system prompts.
+      case 'system': return undefined;
+      case 'compaction': return agent.CompactionSummaryMessageComponent && new agent.CompactionSummaryMessageComponent({ role: 'compactionSummary',
+        summary: item.summary, tokensBefore: item.tokensBefore, timestamp: item.timestamp }, markdown);
+      case 'branch': return agent.BranchSummaryMessageComponent && new agent.BranchSummaryMessageComponent({ role: 'branchSummary',
+        summary: item.summary, fromId: item.fromId, timestamp: item.timestamp }, markdown);
+      case 'other': return undefined;
+    }
+  }
+
+  private fallback(item: TranscriptItem, width: number): string[] {
+    const { theme } = this.options;
+    const inner = Math.max(1, width - 4);
+    let label: string, body: string, markdown = true, color: 'accent' | 'userMessageText' | 'success' | 'error' | 'muted' = 'muted';
+    switch (item.kind) {
+      case 'user': label = 'User'; body = item.text; color = 'userMessageText'; break;
+      case 'assistant': {
+        label = 'Assistant'; color = 'accent';
+        body = item.message.content.map(block => block.type === 'text' ? block.text
+          : block.type === 'thinking' ? `_Thinking_\n\n${block.thinking}` : '').filter(Boolean).join('\n\n');
+        if (item.message.errorMessage) body += `\n\n${item.message.errorMessage}`;
+        break;
+      }
+      case 'tool': {
+        const failed = item.result?.isError || (!item.result && item.interrupted);
+        label = `${failed ? '✗' : '✓'} ${item.name}`; color = failed ? 'error' : 'success'; markdown = false;
+        body = [JSON.stringify(item.args, null, 2), item.result ? contentText(item.result.content) : item.interrupted ?? ''].filter(Boolean).join('\n\n');
+        break;
+      }
+      case 'bash': label = `$ ${item.command}`; body = item.output; markdown = false; break;
+      case 'custom': label = item.customType; body = contentText(item.content); break;
+      case 'system': label = 'System'; body = item.text; color = 'muted'; break;
+      case 'compaction': label = 'Compaction summary'; body = item.summary; break;
+      case 'branch': label = 'Branch summary'; body = item.summary; break;
+      case 'other': label = item.label; body = item.text; markdown = false; break;
+    }
+    const rows = [this.options.theme.fg(color, theme.bold(truncateToWidth(`  ${oneLine(label)}`, width)))];
+    if (body) {
+      const component = markdown ? new Markdown(body, 0, 0, getMarkdownTheme(), { color: value => theme.fg('text', value) }) : new Text(body, 0, 0);
+      rows.push(...component.render(inner).map(line => `  ${line}`));
+    }
+    return rows;
+  }
+
+  /** Rows for one item. Results are cached by index; call `forget` when the item at an index changes. */
+  rows(item: TranscriptItem, index: number, width: number, expanded: boolean): string[] {
+    let body = this.bodies[index];
+    if (body && body.width === width && body.expanded === expanded) return body.rows;
+    if (body?.native !== false) {
+      try {
+        const component = body?.component ?? this.nativeComponent(item);
+        if (component) {
+          component.setExpanded?.(item.kind === 'compaction' || item.kind === 'branch' || expanded);
+          body = { component, native: true, width, expanded, rows: component.render(width) };
+          this.bodies[index] = body;
+          return body.rows;
+        }
+      } catch { /* Use the plain rendering. */ }
+    }
+    body = { native: false, width, expanded, rows: this.fallback(item, width) };
+    this.bodies[index] = body;
+    return body.rows;
+  }
+
+  forget(index: number): void { this.bodies[index] = undefined; }
+
+  invalidate(): void {
+    for (const body of this.bodies) body?.component?.invalidate?.();
+    this.bodies = this.bodies.map(body => body && { ...body, width: -1 });
+  }
+}
+
 export interface ThreadTranscriptOptions {
   title: string;
   transcript: Transcript;
@@ -274,8 +389,7 @@ export class ThreadTranscript implements Component, Focusable {
   private expanded = true;
   private disposed = false;
   private closed = false;
-  private bodies: (Body | undefined)[] = [];
-  private renderers = new Map<string, ToolRenderers | undefined>();
+  private items: ItemRenderer;
   /** First rendered row of each item, from the last render. */
   private starts: number[] = [];
   private searchBox = new Input();
@@ -288,6 +402,7 @@ export class ThreadTranscript implements Component, Focusable {
   private seekFrom?: number;
 
   constructor(private options: ThreadTranscriptOptions) {
+    this.items = new ItemRenderer(options);
     if (options.startAtEnd) this.offset = Number.MAX_SAFE_INTEGER;
     if (options.search !== undefined) this.startSearch(options.search);
   }
@@ -423,106 +538,6 @@ export class ThreadTranscript implements Component, Focusable {
     this.options.tui.requestRender();
   }
 
-  private toolRenderers(name: string): ToolRenderers | undefined {
-    if (this.renderers.has(name)) return this.renderers.get(name);
-    let renderers: ToolRenderers | undefined;
-    const factory = BUILT_IN_TOOLS[name] && agent[BUILT_IN_TOOLS[name]];
-    if (typeof factory === 'function') {
-      try {
-        const definition = (factory as (cwd: string) => ToolRenderers)(this.options.cwd);
-        renderers = { renderShell: definition.renderShell, renderCall: definition.renderCall, renderResult: definition.renderResult };
-      } catch { renderers = undefined; }
-    }
-    this.renderers.set(name, renderers);
-    return renderers;
-  }
-
-  private nativeComponent(item: TranscriptItem): Expandable | undefined {
-    const markdown = getMarkdownTheme();
-    switch (item.kind) {
-      case 'user': return agent.UserMessageComponent && new agent.UserMessageComponent(item.text, markdown);
-      case 'assistant': return agent.AssistantMessageComponent && new agent.AssistantMessageComponent(item.message, false, markdown);
-      case 'tool': {
-        if (!agent.ToolExecutionComponent) return undefined;
-        const component = new agent.ToolExecutionComponent(item.name, item.id, item.args, { showImages: false },
-          this.toolRenderers(item.name), this.options.tui, this.options.cwd);
-        if (item.result) component.updateResult(item.result);
-        else if (item.interrupted) component.updateResult({ content: [{ type: 'text', text: item.interrupted }], isError: true });
-        return component;
-      }
-      case 'bash': {
-        if (!agent.BashExecutionComponent) return undefined;
-        const component = new agent.BashExecutionComponent(item.command, this.options.tui, item.excludeFromContext);
-        if (item.output) component.appendOutput(item.output);
-        component.setComplete(item.exitCode, item.cancelled, item.truncated ? { truncated: true } as never : undefined, item.fullOutputPath);
-        return component;
-      }
-      case 'custom': return agent.CustomMessageComponent && new agent.CustomMessageComponent({ role: 'custom', customType: item.customType,
-        content: item.content as never, display: item.display, details: item.details, timestamp: item.timestamp }, undefined, markdown);
-      // Pi has no component for system prompts.
-      case 'system': return undefined;
-      case 'compaction': return agent.CompactionSummaryMessageComponent && new agent.CompactionSummaryMessageComponent({ role: 'compactionSummary',
-        summary: item.summary, tokensBefore: item.tokensBefore, timestamp: item.timestamp }, markdown);
-      case 'branch': return agent.BranchSummaryMessageComponent && new agent.BranchSummaryMessageComponent({ role: 'branchSummary',
-        summary: item.summary, fromId: item.fromId, timestamp: item.timestamp }, markdown);
-      case 'other': return undefined;
-    }
-  }
-
-  private fallback(item: TranscriptItem, width: number): string[] {
-    const { theme } = this.options;
-    const inner = Math.max(1, width - 4);
-    let label: string, body: string, markdown = true, color: 'accent' | 'userMessageText' | 'success' | 'error' | 'muted' = 'muted';
-    switch (item.kind) {
-      case 'user': label = 'User'; body = item.text; color = 'userMessageText'; break;
-      case 'assistant': {
-        label = 'Assistant'; color = 'accent';
-        body = item.message.content.map(block => block.type === 'text' ? block.text
-          : block.type === 'thinking' ? `_Thinking_\n\n${block.thinking}` : '').filter(Boolean).join('\n\n');
-        if (item.message.errorMessage) body += `\n\n${item.message.errorMessage}`;
-        break;
-      }
-      case 'tool': {
-        const failed = item.result?.isError || (!item.result && item.interrupted);
-        label = `${failed ? '✗' : '✓'} ${item.name}`; color = failed ? 'error' : 'success'; markdown = false;
-        body = [JSON.stringify(item.args, null, 2), item.result ? contentText(item.result.content) : item.interrupted ?? ''].filter(Boolean).join('\n\n');
-        break;
-      }
-      case 'bash': label = `$ ${item.command}`; body = item.output; markdown = false; break;
-      case 'custom': label = item.customType; body = contentText(item.content); break;
-      case 'system': label = 'System'; body = item.text; color = 'muted'; break;
-      case 'compaction': label = 'Compaction summary'; body = item.summary; break;
-      case 'branch': label = 'Branch summary'; body = item.summary; break;
-      case 'other': label = item.label; body = item.text; markdown = false; break;
-    }
-    const rows = [this.options.theme.fg(color, theme.bold(truncateToWidth(`  ${oneLine(label)}`, width)))];
-    if (body) {
-      const component = markdown ? new Markdown(body, 0, 0, getMarkdownTheme(), { color: value => theme.fg('text', value) }) : new Text(body, 0, 0);
-      rows.push(...component.render(inner).map(line => `  ${line}`));
-    }
-    return rows;
-  }
-
-  private itemRows(index: number, width: number): string[] {
-    const item = this.options.transcript.items[index];
-    let body = this.bodies[index];
-    if (body && body.width === width && body.expanded === this.expanded) return body.rows;
-    if (body?.native !== false) {
-      try {
-        const component = body?.component ?? this.nativeComponent(item);
-        if (component) {
-          component.setExpanded?.(item.kind === 'compaction' || item.kind === 'branch' || this.expanded);
-          body = { component, native: true, width, expanded: this.expanded, rows: component.render(width) };
-          this.bodies[index] = body;
-          return body.rows;
-        }
-      } catch { /* Use the plain rendering. */ }
-    }
-    body = { native: false, width, expanded: this.expanded, rows: this.fallback(item, width) };
-    this.bodies[index] = body;
-    return body.rows;
-  }
-
   private conversation(width: number): string[] {
     const { items, skipped } = this.options.transcript;
     const lines: string[] = [];
@@ -532,7 +547,7 @@ export class ThreadTranscript implements Component, Focusable {
       // Pi separates user messages and summaries from the preceding message with one blank row.
       if (index && ['user', 'system', 'compaction', 'branch', 'other'].includes(item.kind)) lines.push('');
       this.starts[index] = lines.length;
-      lines.push(...this.itemRows(index, width));
+      lines.push(...this.items.rows(item, index, width, this.expanded));
     });
     if (!items.length) lines.push(this.options.theme.fg('muted', '  No saved messages.'));
     return lines;
@@ -613,8 +628,7 @@ export class ThreadTranscript implements Component, Focusable {
   }
 
   invalidate(): void {
-    for (const body of this.bodies) body?.component?.invalidate?.();
-    this.bodies = this.bodies.map(body => body && { ...body, width: -1 });
+    this.items.invalidate();
   }
 
   dispose(): void {

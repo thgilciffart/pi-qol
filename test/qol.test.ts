@@ -13,9 +13,9 @@ import { FEATURES, resolveTarget, targetChoices } from '../src/qol/features.ts';
 import { createCommandRegistry, wrapCommandRegistration } from '../src/qol/registry.ts';
 import { fakeTheme, strip } from './status-line/helpers.ts';
 
-const ALL_COMMANDS = ['better-export', 'ephemeral', 'delete', 'delete-threads', 'open', 'goal', 'auto-name', 'continue', 'statusline', 'metrics', 'plugins', 'qol', 'find', 'trim', 'preview'];
+const ALL_COMMANDS = ['better-export', 'ephemeral', 'delete', 'delete-threads', 'open', 'goal', 'auto-name', 'continue', 'statusline', 'metrics', 'plugins', 'qol', 'find', 'trim', 'preview', 'side'];
 const ALL_TOOLS = ['get_goal', 'create_goal', 'update_goal', 'ask_user'];
-const ALL_SHORTCUTS = ['ctrl+f', 'ctrl+alt+c', 'alt+p', 'alt+,', 'alt+.'];
+const ALL_SHORTCUTS = ['ctrl+f', 'ctrl+alt+b', 'ctrl+alt+c', 'alt+p', 'alt+,', 'alt+.'];
 
 function mockPi() {
   const commands = new Map<string, any>();
@@ -273,7 +273,7 @@ describe('/qol status and headless use', () => {
       expect(note.type).toBe('info');
       expect(note.message).toContain('pi-qol: 14 of 15 features on');
       expect(note.message).toContain('Threads: Thread pickers on, Auto-name off, Search on, Trim on, Ephemeral chats on');
-      expect(note.message).toContain('Display: File preview on, Status line on, Code blocks on, Response metrics on');
+      expect(note.message).toContain('Display: Sidebar on, Status line on, Code blocks on, Response metrics on');
       expect(note.message).toContain(`Settings: ${h.configPath}`);
       expect(note.message).toContain('domain:<name>');
     } finally { await h.cleanup(); }

@@ -35,7 +35,8 @@ TTFT and rate are estimates because one stream chunk can hold several tokens. A 
 | `/metrics` | Chooses the response statistics. |
 | `/goal [objective]` | Shows or sets the goal. See the [goal reference](goals.md). |
 | `/find [text]` | Opens the [session viewer](#transcript-viewer) on the current branch. With text, starts the search. Ctrl+F does the same with no text. |
-| `/preview [path]` | Shows a file beside the chat. With no path, closes the pane. See the [README](../README.md#preview-files). |
+| `/preview [path]` | Shows a file in the [sidebar](../README.md#sidebar). With no path, opens the sidebar launcher. |
+| `/side [prompt]` | Starts a side chat in the [sidebar](../README.md#sidebar) from the current conversation. |
 | `/trim <id>` | Cuts at a tree entry. Ctrl+D in `/tree` runs it. See the [README](../README.md#trim-the-session). |
 | `/open [search text]` | Opens the [thread picker](#thread-picker-keys) to switch threads. |
 | `/delete` | Deletes the current thread after you confirm, then starts a new chat. |

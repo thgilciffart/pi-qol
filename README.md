@@ -259,12 +259,12 @@ See the [export flags](docs/reference.md#export-flags).
 
 ## Develop
 
-You need Bun as well as Node.js and Pi.
+You need Bun and Pi.
 
 ```sh
-npm ci
-npm run check
-npm test
+bun install --frozen-lockfile
+bun run check
+bun test
 ```
 
 Run `pi -e ./index.ts` to try the checkout, or `pi install .` to install it.

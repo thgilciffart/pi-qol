@@ -51,9 +51,9 @@ Search stores nothing. Exports write files but do not change the session.
 
 ## Tests
 
-`npm run check` type-checks. `npm test` runs the Bun tests. [`test/index.test.ts`](../test/index.test.ts) loads the whole bundle and checks what it registers. Goal and continuation tests drive a real Pi session with local model fixtures. Export tests run the HTML viewer in JSDOM.
+`bun run check` type-checks. `bun test` runs the Bun tests. [`test/index.test.ts`](../test/index.test.ts) loads the whole bundle and checks what it registers. Goal and continuation tests drive a real Pi session with local model fixtures. Export tests run the HTML viewer in JSDOM.
 
-`npm pack --dry-run` lists the package files: `index.ts`, `src/`, `docs/`, the README, and the license.
+`bun pm pack --dry-run` lists the package files: `index.ts`, `src/`, `docs/`, the README, and the license.
 
 Several features read private Pi fields or patch Pi classes: ephemeral chats, trim, the sidebar, the fullscreen viewer, and HTML export. After a Pi upgrade, run the tests for those features.
 

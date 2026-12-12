@@ -33,12 +33,16 @@ Rerun the failed job, or run `publish.yml` by hand on the release tag. A publish
 
 ## Check the package locally
 
-With Node.js 22.19 or later and Bun 1.4.4:
+With Bun 1.4.5:
 
 ```sh
-	npm ci
-	npm publish --dry-run
+	bun install --frozen-lockfile
+	bun run check
+	bun test
+	bun pm pack --dry-run
 ```
+
+`publish.yml` installs and tests with Bun, then runs `npm publish` because Bun does not yet support npm OIDC trusted publishing.
 
 ## Pi package catalog
 

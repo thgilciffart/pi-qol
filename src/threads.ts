@@ -1,11 +1,12 @@
-import { access, unlink } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { access, readdir, rm, rmdir, unlink } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { canTakeOverScreen, readTranscript, ThreadTranscript, TranscriptHost } from './thread-transcript.ts';
 import { ThreadPicker, type ThreadPickerMode } from './thread-picker.ts';
 import { SessionManager, type ExtensionAPI, type ExtensionCommandContext, type SessionInfo, type Theme } from '@earendil-works/pi-coding-agent';
 import { getCapabilities, type TUI } from '@earendil-works/pi-tui';
 import { errorMessage } from './shared.ts';
 import { sessionSearchText } from './threads/search.ts';
+import { sideChatDir } from './sidebar/side-chat.ts';
 
 export function matchingSessions(sessions: SessionInfo[], current: string | undefined, query: string): SessionInfo[] {
   const search = query.toLocaleLowerCase();
@@ -22,9 +23,25 @@ export async function deleteFiles(paths: string[]): Promise<{ deleted: string[];
       deleted.push(path);
     } catch (error) {
       failures.push(`${path}: ${errorMessage(error)}`);
+      continue;
     }
+    const dir = sideChatDir(path);
+    try {
+      await rm(dir, { recursive: true, force: true });
+    } catch (error) {
+      failures.push(`${dir}: ${errorMessage(error)}`);
+    }
+    // Drop `sidechats/` once its last thread folder is gone.
+    await rmdir(dirname(dir)).catch(() => {});
   }
   return { deleted, failures };
+}
+
+/** Counts saved side chats of a thread, archived ones included. */
+async function countSideChats(path: string): Promise<number> {
+  const dir = sideChatDir(path);
+  const count = async (folder: string) => (await readdir(folder).catch(() => [])).filter(name => name.endsWith('.jsonl')).length;
+  return await count(dir) + await count(join(dir, 'archived'));
 }
 
 async function savedSessionFile(ctx: ExtensionCommandContext): Promise<string | undefined> {
@@ -53,8 +70,10 @@ export default function threads(pi: ExtensionAPI): void {
       if (args.trim()) { ctx.ui.notify('Usage: /delete', 'error'); return; }
       await ctx.waitForIdle();
       const path = await savedSessionFile(ctx);
+      const sideChats = path ? await countSideChats(path) : 0;
+      const extra = sideChats ? ` (and ${sideChats} side chat${sideChats === 1 ? '' : 's'})` : '';
       if (!await ctx.ui.confirm('Delete this thread and start a new one?', path
-        ? `This deletes ${path} and cannot be undone.`
+        ? `This deletes ${path}${extra} and cannot be undone.`
         : 'This chat is not saved.')) return;
       const result = await ctx.newSession({
         withSession: async (next) => {

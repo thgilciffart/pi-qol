@@ -12,6 +12,7 @@ import { ChatTab } from './chat-tab.ts';
 import { FileTab } from './file-tab.ts';
 import { loadFile } from './files.ts';
 import { LauncherTab } from './launcher-tab.ts';
+import { createOrphanSweeper } from './orphan-sweep.ts';
 import { LINK_GUIDELINE, mentionedFiles, parseFileLink, type FileTarget } from './links.ts';
 import { clampWidth, loadSettings, saveSettings, WIDTH_STEP, type SidebarSettings } from './settings.ts';
 import { listSideChats, readSessionFileBranch, resumeSideChat, sideEntries, startSideChat,
@@ -716,13 +717,16 @@ class SidebarController {
   }
 }
 
-export interface SidebarFeatureOptions { settingsPath?: string }
+export interface SidebarFeatureOptions { settingsPath?: string; sessionsDir?: string }
 
 export default function sidebar(pi: ExtensionAPI, options: SidebarFeatureOptions = {}): void {
   let controller: SidebarController | undefined;
   let context: ExtensionContext | undefined;
-  const settingsPath = options.settingsPath ?? join(agent.getAgentDir?.() ?? join(homedir(), '.pi', 'agent'), 'pi-qol', 'sidebar.json');
+  const agentDir = agent.getAgentDir?.() ?? join(homedir(), '.pi', 'agent');
+  const settingsPath = options.settingsPath ?? join(agentDir, 'pi-qol', 'sidebar.json');
+  const sessionsRoot = options.sessionsDir ?? (options.settingsPath ? undefined : join(agentDir, 'sessions'));
   const settings = loadSettings(settingsPath);
+  const orphanSweeper = createOrphanSweeper({ sessionsRoot });
 
   let autocompleteWired = false;
   const getSideChats = () => collectSideChats(
@@ -767,8 +771,12 @@ export default function sidebar(pi: ExtensionAPI, options: SidebarFeatureOptions
 
   pi.registerTool(createReadSideChatTool(getSideChats));
 
-  pi.on('session_start', (_event, ctx) => { attach(ctx); });
+  pi.on('session_start', (_event, ctx) => {
+    orphanSweeper.schedule(ctx.sessionManager.getSessionFile());
+    attach(ctx);
+  });
   pi.on('session_shutdown', () => {
+    orphanSweeper.cancel();
     controller?.dispose();
     controller = undefined;
     context = undefined;

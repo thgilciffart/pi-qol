@@ -1,10 +1,11 @@
 import { test, expect } from 'bun:test';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { existsSync } from 'node:fs';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
 import threads, { matchingSessions, deleteFiles } from '../src/threads.ts';
+import { sideChatDir } from '../src/sidebar/side-chat.ts';
 
 function harness(manager: SessionManager) {
   const commands = new Map<string, any>();
@@ -45,6 +46,13 @@ function harness(manager: SessionManager) {
   return { keys, notifications, prompts, run: (name: string, args = '') => commands.get(name).handler(args, ctx),
     decline: () => { confirmed = false; }, cancelSwitch: () => { cancelled = true; },
     noUI: () => { hasUI = false; }, get newSessions() { return newSessions; } };
+}
+async function addSideChats(parent: string, active: number, archived = 0): Promise<string> {
+  const dir = sideChatDir(parent);
+  await mkdir(join(dir, 'archived'), { recursive: true });
+  for (let i = 0; i < active; i++) await writeFile(join(dir, `active-${i}.jsonl`), '');
+  for (let i = 0; i < archived; i++) await writeFile(join(dir, 'archived', `old-${i}.jsonl`), '');
+  return dir;
 }
 async function fixture() {
   const dir = await mkdtemp(join(tmpdir(), 'pi-qol-delete-'));
@@ -113,4 +121,50 @@ test('matching excludes current and searches names, prompts, directories, and ID
   const sessions = [{ path: '/a', name: 'Example', firstMessage: '', cwd: '/project', id: '123' }];
   expect(matchingSessions(sessions as any, '/a', '')).toHaveLength(0);
   for (const query of ['EXAMPLE', 'project', '123']) expect(matchingSessions(sessions as any, undefined, query)).toHaveLength(1);
+});
+
+test('file deletion removes the side chats of deleted threads only', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pi-qol-sidechats-'));
+  try {
+    const [a, b, c] = ['a', 'b', 'c'].map(name => join(dir, `${name}.jsonl`));
+    for (const file of [a, b, c]) await writeFile(file, '');
+    const [aChats, bChats] = [await addSideChats(a, 2, 1), await addSideChats(b, 1)];
+    const result = await deleteFiles([a]);
+    expect(result).toEqual({ deleted: [a], failures: [] });
+    expect(existsSync(aChats)).toBe(false);
+    expect(existsSync(join(bChats, 'active-0.jsonl'))).toBe(true);
+    await deleteFiles([b, c]);
+    expect(existsSync(dirname(bChats))).toBe(false);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('/delete removes side chats and counts them in the prompt', async () => {
+  const { dir, manager, file } = await fixture();
+  try {
+    const chats = await addSideChats(file, 1, 1);
+    const h = harness(manager);
+    await h.run('delete');
+    expect(h.prompts).toEqual([`This deletes ${file} (and 2 side chats) and cannot be undone.`]);
+    expect(existsSync(chats)).toBe(false);
+    expect(existsSync(dirname(chats))).toBe(false);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+  const plain = await fixture();
+  try {
+    const h = harness(plain.manager);
+    await h.run('delete');
+    expect(h.prompts).toEqual([`This deletes ${plain.file} and cannot be undone.`]);
+  } finally { await rm(plain.dir, { recursive: true, force: true }); }
+});
+
+test('/delete-threads removes side chats of deleted threads and keeps the rest', async () => {
+  const { dir, manager, file } = await fixture();
+  try {
+    const other = SessionManager.create(dir, dir);
+    other.appendMessage({ role: 'user', content: 'other', timestamp: Date.now() });
+    const [kept, removed] = [await addSideChats(file, 1), await addSideChats(other.getSessionFile()!, 1, 1)];
+    const h = harness(manager); h.keys.push(' ', '\x04', '\r');
+    await h.run('delete-threads', 'other');
+    expect(existsSync(removed)).toBe(false);
+    expect(existsSync(join(kept, 'active-0.jsonl'))).toBe(true);
+  } finally { await rm(dir, { recursive: true, force: true }); }
 });

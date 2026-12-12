@@ -89,7 +89,8 @@ Ctrl+T in the thread picker, Ctrl+F, and `/find` open this read-only viewer. Fro
 | Page Up, Page Down, Space | Scroll one page. |
 | Home, End | Go to the start or end. |
 | Mouse wheel | Scroll in Pi fullscreen mode. |
-| Ctrl+O | Collapse or expand tool output. |
+| Ctrl+O | Expand or collapse tool output (collapsed by default). |
+| `t`, Ctrl+T | Hide or show thinking blocks (`t` only in `/open`'s Ctrl+T viewer). |
 | Escape | Clear the search. With no search, close. |
 | Ctrl+T, Ctrl+C, `q` | Close. |
 

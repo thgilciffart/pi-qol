@@ -14,8 +14,8 @@ import { createCommandRegistry, wrapCommandRegistration } from '../src/qol/regis
 import { fakeTheme, strip } from './status-line/helpers.ts';
 
 const ALL_COMMANDS = ['better-export', 'ephemeral', 'delete', 'delete-threads', 'open', 'goal', 'auto-name', 'continue', 'statusline', 'metrics', 'plugins', 'qol', 'find', 'trim', 'preview', 'side'];
-const ALL_TOOLS = ['get_goal', 'create_goal', 'update_goal', 'ask_user'];
-const ALL_SHORTCUTS = ['ctrl+f', 'ctrl+alt+b', 'ctrl+alt+c', 'alt+p', 'alt+,', 'alt+.'];
+const ALL_TOOLS = ['get_goal', 'create_goal', 'update_goal', 'ask_user', 'read_side_chat'];
+const ALL_SHORTCUTS = ['ctrl+f', 'ctrl+/', 'ctrl+alt+b', 'ctrl+alt+c', 'alt+p', 'alt+,', 'alt+.'];
 
 function mockPi() {
   const commands = new Map<string, any>();

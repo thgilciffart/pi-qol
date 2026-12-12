@@ -179,7 +179,30 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   jsonc: 'json', json5: 'json', proto: 'protobuf', vue: 'xml', svelte: 'xml', astro: 'xml',
 };
 
+// Highlighting is the costliest part of a code block and does not depend on width, so a resize only re-wraps.
+// Pi gives each message its own Markdown theme, so keying on it keeps entries per message and frees them with it.
+type Highlighted = { color?: Colorize; active: unknown; lines: string[] };
+const MAX_HIGHLIGHTS_PER_MESSAGE = 32;
+const highlights = new WeakMap<MarkdownThemeLike, Map<string, Highlighted>>();
+// Pi swaps the active theme behind stable theme objects, so a theme switch shows up only here.
+const ACTIVE_THEME = Symbol.for('@earendil-works/pi-coding-agent:theme');
+const activeTheme = () => (globalThis as Record<symbol, unknown>)[ACTIVE_THEME];
+
 function highlightLines(code: string, label: string, style: CodeBlockStyle): string[] {
+  let cache = highlights.get(style.theme);
+  if (!cache) highlights.set(style.theme, cache = new Map());
+  const key = `${label}\0${code}`;
+  const active = activeTheme();
+  const hit = cache.get(key);
+  if (hit && hit.color === style.color && hit.active === active) return hit.lines;
+  const lines = highlightUncached(code, label, style);
+  // A streaming block changes on every token; keep only recent versions.
+  if (cache.size >= MAX_HIGHLIGHTS_PER_MESSAGE) cache.delete(cache.keys().next().value!);
+  cache.set(key, { color: style.color, active, lines });
+  return lines;
+}
+
+function highlightUncached(code: string, label: string, style: CodeBlockStyle): string[] {
   const { theme, color } = style;
   if (isShellLanguage(label) && color) return highlightShell(code, color, label);
   if (/^typ(?:st)?$/i.test(label) && color) return highlightTypst(code, color);
@@ -509,12 +532,20 @@ interface ThemeLike {
 export default function codeBlocks(pi: ExtensionAPI): void {
   let ui: { theme?: ThemeLike } | undefined;
   let cached: { theme: ThemeLike; bodyAnsi: string; background: CodeBlockBackground } | undefined;
+  // One colorizer per theme, so highlighted code stays cached across renders.
+  let colors: { theme: ThemeLike; color: Colorize } | undefined;
   const getStyle = (): Omit<CodeBlockStyle, 'theme'> => {
     const theme = ui?.theme;
     if (!theme) return {};
-    const color: Colorize = (name, text) => name === 'strong' ? theme.bold(theme.fg('text' as never, text))
-      : name === 'emphasis' ? theme.italic(theme.fg('text' as never, text))
-      : theme.fg(name as never, text);
+    if (colors?.theme !== theme) {
+      colors = {
+        theme,
+        color: (name, text) => name === 'strong' ? theme.bold(theme.fg('text' as never, text))
+          : name === 'emphasis' ? theme.italic(theme.fg('text' as never, text))
+          : theme.fg(name as never, text),
+      };
+    }
+    const { color } = colors;
     let bodyAnsi: string | undefined;
     try { bodyAnsi = theme.getBgAnsi?.(CARD_BACKGROUND as never); } catch { bodyAnsi = undefined; }
     if (!bodyAnsi) return { color };
@@ -536,6 +567,7 @@ export default function codeBlocks(pi: ExtensionAPI): void {
   pi.on('session_shutdown', () => {
     ui = undefined;
     cached = undefined;
+    colors = undefined;
     uninstallCodeBlocks(Markdown);
     uninstallCodeSelection(TuiAltScreen);
   });

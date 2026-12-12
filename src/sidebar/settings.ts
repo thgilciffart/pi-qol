@@ -4,7 +4,7 @@ import { writeJsonAtomic } from '../shared.ts';
 /** Saved between sessions: the sidebar's share of the screen width, and whether Markdown opens rendered. */
 export interface SidebarSettings { width: number; rendered: boolean }
 
-export const DEFAULT_SETTINGS: SidebarSettings = { width: 0.45, rendered: false };
+export const DEFAULT_SETTINGS: SidebarSettings = { width: 0.3, rendered: false };
 export const WIDTH_STEP = 0.05;
 
 export const clampWidth = (width: number) => Math.round(Math.max(0.2, Math.min(0.8, width)) * 100) / 100;

@@ -148,12 +148,54 @@ test('keyboard navigation scrolls, pages, jumps, toggles tool output, and return
   expect(closed).toBe(1);
 
   const tools = new ThreadTranscript({ title: 'Tools', transcript: toolTranscript(), theme, tui, cwd: '/', done() {}, rows: () => 80 });
-  expect(plain(tools.render(80))).toContain('out 39');
-  tools.handleInput('\x0f');
   const collapsed = plain(tools.render(80));
-  expect(collapsed).not.toContain('out 0\n'); expect(collapsed).toContain('Ctrl+O expand tools');
+  expect(collapsed).not.toContain('out 0\n');
+  expect(collapsed).toContain('^O tools');
   tools.handleInput('\x0f');
   expect(plain(tools.render(80))).toContain('out 0');
+  expect(plain(tools.render(80))).toContain('out 39');
+  tools.handleInput('\x0f');
+  expect(plain(tools.render(80))).not.toContain('out 0\n');
+});
+
+test('thinking blocks collapse and expand with t (and Ctrl+T in /find mode), updating search matches', () => {
+  const transcript: Transcript = {
+    messages: 1, skipped: 0,
+    items: [{
+      kind: 'assistant',
+      message: {
+        role: 'assistant', api: 'x', provider: 'x', model: 'x', stopReason: 'stop', timestamp: 0,
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+        content: [
+          { type: 'thinking', thinking: 'secret thought zebra' },
+          { type: 'text', text: 'visible answer' },
+        ],
+      } as never,
+    }],
+  };
+  let closed = 0;
+  const viewer = new ThreadTranscript({
+    title: 'Find', transcript, theme, tui: regularTui(20), cwd: '/', done: () => { closed++; },
+    toggleThinkingOnCtrlT: true, search: 'zebra',
+  });
+  // While typing, footer shows enter/esc done.
+  expect(plain(viewer.render(100))).toContain('enter/esc done');
+  viewer.handleInput('\r');
+  const found = plain(viewer.render(100));
+  expect(found).toContain('secret thought zebra');
+  expect(found).toContain('/zebra');
+  expect(found.split('\n').at(-1)?.trimEnd().endsWith('1/1')).toBe(true);
+  viewer.handleInput('t');
+  const hidden = plain(viewer.render(100));
+  expect(hidden).not.toContain('secret thought zebra');
+  expect(hidden).toContain('Thinking...');
+  expect(hidden).toContain('visible answer');
+  expect(hidden).toContain('no matches');
+  expect(hidden).toContain('^T thinking');
+  // In /find mode, Ctrl+T toggles thinking back on instead of closing.
+  viewer.handleInput('\x14');
+  expect(closed).toBe(0);
+  expect(plain(viewer.render(100))).toContain('secret thought zebra');
 });
 
 test('every frame fills the available rows and width after a resize', () => {
@@ -227,7 +269,7 @@ test('Pi fullscreen gives the focused transcript the whole screen, then restores
     expect(viewer.render(100)).toEqual([]);
     let screen = parent.frame();
     expect(parent.tui.getScreenLines()).toHaveLength(12);
-    expect(screen).toContain('Transcript · Fullscreen'); expect(screen).toContain('Wheel/↑↓ scroll'); expect(screen).toContain('Message row 0');
+    expect(screen).toContain('Transcript · Fullscreen'); expect(screen).not.toContain('Wheel/'); expect(screen).toContain('Message row 0');
     expect(screen).not.toContain('Parent footer'); expect(screen).not.toContain('Parent conversation');
 
     // The wheel scrolls the transcript and leaves the parent transcript where it was.
@@ -437,10 +479,12 @@ test('Ctrl+F searches as you type, steps through hits, and Escape clears then cl
   for (const key of 'answer 0.1') view.handleInput(key);
   view.handleInput('\r');
   text = plain(view.render(80));
-  expect(text).toContain('n/N match 1/1');
+  expect(text).toContain('/answer 0.1');
+  expect(text).toContain('n/N');
+  expect(text).toContain('1/1');
   view.handleInput('\x1b');
   expect(closed).toBe(false);
-  expect(plain(view.render(80))).toContain('Ctrl+F find');
+  expect(plain(view.render(80))).toContain('^F find');
   view.handleInput('\x1b');
   expect(closed).toBe(true);
 });
@@ -450,7 +494,7 @@ test('Enter reports the viewer position as a user message counted from the end',
   let closed = false;
   const view = new ThreadTranscript({ title: 'Chat', transcript: chat(4), theme, tui: regularTui(), cwd: '/', done() { closed = true; },
     rows: () => 20, startAtEnd: true, onStay: spot => spots.push(spot) });
-  expect(plain(view.render(80))).toContain('Enter stay here');
+  expect(plain(view.render(80))).toContain('Enter stay');
   view.handleInput('\x1b[Z'); view.handleInput('\x1b[Z');
   view.render(80);
   view.handleInput('\r');

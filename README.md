@@ -171,7 +171,8 @@ Press Ctrl+F or run `/find [text]` to open the current branch in a full-screen, 
 | Tab, Shift+Tab, `]`, `[` | Go to your next or previous message. |
 | Enter | Close and scroll the chat to this spot. Fullscreen mode only. |
 | Up, Down, Page Up, Page Down, Home, End | Scroll. |
-| Ctrl+O | Expand or collapse tool output. |
+| Ctrl+O | Expand or collapse tool output (collapsed by default). |
+| `t`, Ctrl+T | Hide or show thinking blocks (`t` in the `/open` viewer). |
 | Escape | Clear the search, then close. |
 
 The same keys, except Enter, work in the Ctrl+T viewer of `/open` and `/delete-threads`.
@@ -200,10 +201,10 @@ Before the cut, pi-qol copies the session file to a `pi-qol-trim` folder in the 
 
 ## Sidebar
 
-In fullscreen mode, open files and side chats in tabs beside the chat.
+In fullscreen mode, a `‹` chevron sits in the top-right corner to expand or collapse a tabbed sidebar for files and side chats beside the chat. The inactive pane dims while the sidebar is open.
 
+- Click `‹`, press **Ctrl+Alt+B** or **Ctrl+/**, or run `/preview` with no path to open the launcher (highlighted on `+`). It lists saved side chats, files mentioned in the chat, and searches git-tracked project files as you type.
 - Click a file link in the chat, or run `/preview <path>` (add `:42` or `#L42` to open at line 42).
-- Press **Ctrl+Alt+B** or run `/preview` with no path to open the launcher. It lists saved side chats, files mentioned in the chat, and searches git-tracked project files as you type.
 - Run `/side [prompt]` or pick **+ New side chat** in the launcher to start a side chat from your current point in the conversation.
 
 | Key | Effect |
@@ -215,12 +216,13 @@ In fullscreen mode, open files and side chats in tabs beside the chat.
 | `+`, `-`, or drag the left edge | Make the sidebar wider or narrower. |
 | Ctrl+Page Up, Ctrl+Page Down, Alt+`[`, Alt+`]` | Switch tabs. |
 | Ctrl+W, or click `×` | Close the tab. |
-| Click `+` | Open the launcher tab. |
+| Ctrl+T, or click `+` | Toggle **Open in sidebar** (launcher). |
 | Ctrl+Alt+B, or click `›` / `‹` | Collapse or expand the sidebar. |
-| Tab | Go back to the main chat. Click the sidebar to return. |
-| Escape | Close a file or launcher tab; in a side chat, stop streaming or return to the main chat. |
+| Ctrl+`/`, Tab | Switch focus between the main chat and the sidebar. |
+| Ctrl+C | In a side chat, archive it after confirming. |
+| Escape | Close a file or launcher; in a side chat, stop streaming, jump to bottom, or return to the main chat. |
 
-Side chats run a separate agent starting from a copy of your conversation at the current branch point. They are asked not to edit files unless you ask in the side chat. Saved side chats live next to the parent session under `sidechats/<session>/` so they do not clutter `/open`; empty ones are discarded on close.
+Side chats run a separate agent starting from a fork of your conversation at the current branch point, with a multiline Pi editor, `/` slash commands (`/send [queue|steer] [request]`, `/model`, `/thinking`, `/compact`, `/name`, `/copy`, `/steer`, `/archive`, `/help`, `/skill:*`, prompt templates), `@file` autocomplete, `!cmd` / `!!cmd` bash commands, `Shift+Tab` / `Alt+,` / `Alt+.` thinking switching, `Ctrl+P` model cycling, and a full status line. They have `read_main_thread` to check newer messages in the live parent thread and `send_to_main_thread` (only when you explicitly ask) to hand off back to main. In the main chat, type `@side:` to autocomplete and mention any open or saved side chat, and the main agent can inspect it via `read_side_chat`. Saved side chats live next to the parent session under `sidechats/<session>/` (archived ones move to `archived/`); empty ones are discarded on close.
 
 pi-qol remembers the sidebar width and whether Markdown opens rendered, in `~/.pi/agent/pi-qol/sidebar.json`. A link to a line always opens the source.
 

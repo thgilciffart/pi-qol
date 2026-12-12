@@ -4,6 +4,7 @@ import type { Theme } from '@earendil-works/pi-coding-agent';
 import { decodeKittyPrintable, Markdown, matchesKey, wrapTextWithAnsi } from '@earendil-works/pi-tui';
 import type { FileContent } from './files.ts';
 import { ScrollBody, type BodyRow } from './scroll-body.ts';
+import { formatHints } from './style.ts';
 import type { SidebarTab } from './tab.ts';
 
 const agent: Partial<typeof PiAgent> = PiAgent;
@@ -91,8 +92,13 @@ export class FileTab implements SidebarTab {
     return true;
   }
 
-  hints(): string {
-    return `Esc close · ${this.file.renderable ? `p ${this.rendered ? 'source' : 'preview'} · ` : ''}drag to copy · ^A copy all · Tab chat`;
+  hints(theme: Theme): string {
+    return formatHints(theme, [
+      ...(this.file.renderable ? [['p', this.rendered ? 'source' : 'preview'] as [string, string]] : []),
+      ['^a', 'copy all'],
+      ['^w', 'close'],
+      ['^/', 'switch'],
+    ]);
   }
 
   copyAll(): string { return this.file.text ?? ''; }

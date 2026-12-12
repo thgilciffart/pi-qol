@@ -42,8 +42,11 @@ export interface QolExtensionOptions {
   configPath?: string;
 }
 
+const SIDE_CHAT_LOAD_GUARD = Symbol.for('pi-qol:loading-side-chat');
+
 /** Disabled features never register. /qol always registers. */
 export default function qol(pi: ExtensionAPI, options: QolExtensionOptions = {}): void {
+  if ((globalThis as Record<symbol, unknown>)[SIDE_CHAT_LOAD_GUARD]) return;
   const configPath = options.configPath ?? join(getAgentDir(), 'pi-qol', 'qol.json');
   const loaded = loadQolConfigSync(configPath);
   const registry = createCommandRegistry();

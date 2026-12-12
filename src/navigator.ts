@@ -84,7 +84,7 @@ export async function showNavigator(ctx: ExtensionContext, query?: string): Prom
     await ctx.ui.custom<void>((tui, theme, _keybindings, done) => {
       const view = new ThreadTranscript({
         title, transcript, theme, tui, cwd: ctx.cwd, done: () => done(), rows: () => tui.terminal.rows,
-        heading: 'Session', startAtEnd: true, search: query,
+        heading: 'Session', startAtEnd: true, search: query, toggleThinkingOnCtrlT: true,
         description: `${users} user message${users === 1 ? '' : 's'} · read-only`,
         // Only the fullscreen chat can be scrolled from here.
         onStay: layoutRoot(tui) ? spot => { stay = { tui, spot }; } : undefined,

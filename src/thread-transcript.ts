@@ -3,8 +3,9 @@ import type { AssistantMessage } from '@earendil-works/pi-ai';
 import * as PiAgent from '@earendil-works/pi-coding-agent';
 import { getMarkdownTheme, type Theme, type ToolRenderers } from '@earendil-works/pi-coding-agent';
 import * as PiTui from '@earendil-works/pi-tui';
-import { Container, Input, Markdown, matchesKey, Text, truncateToWidth, visibleWidth,
+import { Container, decodeKittyPrintable, Input, Markdown, matchesKey, stripTerminalSequences, Text, truncateToWidth, visibleWidth,
   type Component, type Focusable, type TUI, type TuiMouseEvent, type TuiMouseEventResult } from '@earendil-works/pi-tui';
+import { paintActivePill } from './sidebar/style.ts';
 
 // Missing exports read as undefined here, so another Pi version disables a feature instead of failing to load.
 const agent: Partial<typeof PiAgent> = PiAgent;
@@ -229,8 +230,8 @@ class TranscriptScreen extends Container {
   }
 }
 
-type Expandable = Component & { setExpanded?(expanded: boolean): void };
-type Body = { component?: Expandable; native: boolean; width: number; expanded: boolean; rows: string[] };
+type Expandable = Component & { setExpanded?(expanded: boolean): void; setHideThinkingBlock?(hide: boolean): void };
+type Body = { component?: Expandable; native: boolean; width: number; expanded: boolean; hideThinking: boolean; rows: string[] };
 type ScreenViewport = TUI & { setLayoutRoot(component: Component | undefined): void };
 
 const BUILT_IN_TOOLS: Record<string, keyof typeof PiAgent> = {
@@ -292,7 +293,7 @@ export class ItemRenderer {
     }
   }
 
-  private fallback(item: TranscriptItem, width: number): string[] {
+  private fallback(item: TranscriptItem, width: number, hideThinking: boolean): string[] {
     const { theme } = this.options;
     const inner = Math.max(1, width - 4);
     let label: string, body: string, markdown = true, color: 'accent' | 'userMessageText' | 'success' | 'error' | 'muted' = 'muted';
@@ -301,7 +302,7 @@ export class ItemRenderer {
       case 'assistant': {
         label = 'Assistant'; color = 'accent';
         body = item.message.content.map(block => block.type === 'text' ? block.text
-          : block.type === 'thinking' ? `_Thinking_\n\n${block.thinking}` : '').filter(Boolean).join('\n\n');
+          : block.type === 'thinking' && !hideThinking ? `_Thinking_\n\n${block.thinking}` : '').filter(Boolean).join('\n\n');
         if (item.message.errorMessage) body += `\n\n${item.message.errorMessage}`;
         break;
       }
@@ -327,21 +328,22 @@ export class ItemRenderer {
   }
 
   /** Rows for one item. Results are cached by index; call `forget` when the item at an index changes. */
-  rows(item: TranscriptItem, index: number, width: number, expanded: boolean): string[] {
+  rows(item: TranscriptItem, index: number, width: number, expanded: boolean, hideThinking = false): string[] {
     let body = this.bodies[index];
-    if (body && body.width === width && body.expanded === expanded) return body.rows;
+    if (body && body.width === width && body.expanded === expanded && body.hideThinking === hideThinking) return body.rows;
     if (body?.native !== false) {
       try {
         const component = body?.component ?? this.nativeComponent(item);
         if (component) {
           component.setExpanded?.(item.kind === 'compaction' || item.kind === 'branch' || expanded);
-          body = { component, native: true, width, expanded, rows: component.render(width) };
+          component.setHideThinkingBlock?.(hideThinking);
+          body = { component, native: true, width, expanded, hideThinking, rows: component.render(width) };
           this.bodies[index] = body;
           return body.rows;
         }
       } catch { /* Use the plain rendering. */ }
     }
-    body = { native: false, width, expanded, rows: this.fallback(item, width) };
+    body = { native: false, width, expanded, hideThinking, rows: this.fallback(item, width, hideThinking) };
     this.bodies[index] = body;
     return body.rows;
   }
@@ -368,6 +370,12 @@ export interface ThreadTranscriptOptions {
   search?: string;
   heading?: string;
   description?: string;
+  /** Start with tool output expanded (default false: tool calls start collapsed). */
+  expandTools?: boolean;
+  /** Start with thinking blocks collapsed (default false). */
+  hideThinking?: boolean;
+  /** Bind Ctrl+T to toggle thinking blocks (instead of closing, as in /open's Ctrl+T viewer). */
+  toggleThinkingOnCtrlT?: boolean;
   /** Enter closes the viewer and reports where it was, so the caller can scroll Pi's chat there. */
   onStay?: (spot: TranscriptSpot | undefined) => void;
 }
@@ -386,7 +394,8 @@ export class ThreadTranscript implements Component, Focusable {
   private offset = 0;
   private maxOffset = 0;
   private viewportHeight = 1;
-  private expanded = true;
+  private expanded: boolean;
+  private hideThinking: boolean;
   private disposed = false;
   private closed = false;
   private items: ItemRenderer;
@@ -402,6 +411,8 @@ export class ThreadTranscript implements Component, Focusable {
   private seekFrom?: number;
 
   constructor(private options: ThreadTranscriptOptions) {
+    this.expanded = options.expandTools ?? false;
+    this.hideThinking = options.hideThinking ?? false;
     this.items = new ItemRenderer(options);
     if (options.startAtEnd) this.offset = Number.MAX_SAFE_INTEGER;
     if (options.search !== undefined) this.startSearch(options.search);
@@ -519,14 +530,18 @@ export class ThreadTranscript implements Component, Focusable {
       this.options.tui.requestRender();
       return;
     }
-    if (matchesKey(data, 'escape') || matchesKey(data, 'ctrl+t') || data === 'q') { this.close(); return; }
+    const key = decodeKittyPrintable(data) ?? data;
+    if (matchesKey(data, 'escape') || key === 'q' || (!this.options.toggleThinkingOnCtrlT && matchesKey(data, 'ctrl+t'))) {
+      this.close();
+      return;
+    }
     if (this.options.onStay && matchesKey(data, 'enter')) { this.options.onStay(this.spot()); this.close(); return; }
     const page = Math.max(1, this.viewportHeight - 1);
-    if (matchesKey(data, 'ctrl+f') || data === '/') this.startSearch();
-    else if (data === 'n') this.stepMatch(1);
-    else if (data === 'N' || matchesKey(data, 'shift+n')) this.stepMatch(-1);
-    else if (matchesKey(data, 'tab') || data === ']') this.stepUser(1);
-    else if (matchesKey(data, 'shift+tab') || data === '[') this.stepUser(-1);
+    if (matchesKey(data, 'ctrl+f') || key === '/') this.startSearch();
+    else if (key === 'n') this.stepMatch(1);
+    else if (key === 'N' || matchesKey(data, 'shift+n')) this.stepMatch(-1);
+    else if (matchesKey(data, 'tab') || key === ']') this.stepUser(1);
+    else if (matchesKey(data, 'shift+tab') || key === '[') this.stepUser(-1);
     else if (matchesKey(data, 'up')) this.scroll(-1);
     else if (matchesKey(data, 'down')) this.scroll(1);
     else if (matchesKey(data, 'pageUp')) this.scroll(-page);
@@ -534,6 +549,7 @@ export class ThreadTranscript implements Component, Focusable {
     else if (matchesKey(data, 'home')) this.offset = 0;
     else if (matchesKey(data, 'end')) this.offset = this.maxOffset;
     else if (matchesKey(data, 'ctrl+o')) this.expanded = !this.expanded;
+    else if (key === 't' || (this.options.toggleThinkingOnCtrlT && matchesKey(data, 'ctrl+t'))) this.hideThinking = !this.hideThinking;
     else return;
     this.options.tui.requestRender();
   }
@@ -547,7 +563,7 @@ export class ThreadTranscript implements Component, Focusable {
       // Pi separates user messages and summaries from the preceding message with one blank row.
       if (index && ['user', 'system', 'compaction', 'branch', 'other'].includes(item.kind)) lines.push('');
       this.starts[index] = lines.length;
-      lines.push(...this.items.rows(item, index, width, this.expanded));
+      lines.push(...this.items.rows(item, index, width, this.expanded, this.hideThinking));
     });
     if (!items.length) lines.push(this.options.theme.fg('muted', '  No saved messages.'));
     return lines;
@@ -586,24 +602,56 @@ export class ThreadTranscript implements Component, Focusable {
     return [...top, ...content, ...footer].slice(0, rows).map(line => visibleWidth(line) > width ? truncateToWidth(line, width) : line);
   }
 
+  private matchBadge(): string {
+    const { theme } = this.options;
+    if (!this.query) return '';
+    if (!this.matches.length) return theme.fg('warning', 'no matches');
+    return paintActivePill(theme, ` ${this.matchIndex + 1}/${this.matches.length} `);
+  }
+
   private footerRows(width: number): string[] {
     const { theme } = this.options;
-    const count = this.query ? (this.matches.length ? `${this.matchIndex + 1}/${this.matches.length}` : 'no matches') : '';
+    const sep = theme.fg('dim', ' · ');
+    const key = (k: string, label: string, active = false) => active
+      ? `${theme.bold(theme.fg('accent', k))} ${theme.fg('accent', label)}`
+      : `${theme.bold(theme.fg('text', k))} ${theme.fg('dim', label)}`;
+    const badge = this.matchBadge();
+    const badgeWidth = visibleWidth(badge);
+
     if (this.searching) {
-      const label = ' Find ';
-      const status = count ? `  ${count}` : '';
-      const field = this.searchBox.render(Math.max(1, width - visibleWidth(label) - visibleWidth(status)))[0] ?? '';
-      return [theme.fg('accent', label) + field + theme.fg('muted', status),
-        theme.fg('muted', truncateToWidth(' ↑↓ matches · Enter or Esc done', width))];
+      const label = theme.bold(theme.fg('accent', ' Find '));
+      const right = badge ? ` ${badge} ` : '';
+      const fieldWidth = Math.max(1, width - visibleWidth(label) - visibleWidth(right));
+      const field = truncateToWidth(this.searchBox.render(fieldWidth)[0] ?? '', fieldWidth);
+      const pad = ' '.repeat(Math.max(0, width - visibleWidth(label) - visibleWidth(field) - visibleWidth(right)));
+      const help = ` ${key('↑↓', 'matches')}${sep}${key('enter/esc', 'done')}`;
+      return [label + field + pad + right, truncateToWidth(help, width)];
     }
-    const search = this.query ? `n/N match ${count}` : 'Ctrl+F find';
-    const stay = this.options.onStay ? 'Enter stay here · ' : '';
-    return [theme.fg('muted', truncateToWidth(` ${this.screen ? 'Wheel/' : ''}↑↓ scroll · Tab/⇧Tab your messages · ${stay}${search} · `
-      + `Ctrl+O ${this.expanded ? 'collapse' : 'expand'} tools · Esc ${this.query ? 'clear' : 'back'}`, width))];
+
+    const parts: string[] = [];
+    if (this.query) {
+      const maxQ = Math.max(6, Math.min(24, Math.floor(width / 4)));
+      const q = stripTerminalSequences(truncateToWidth(this.query, maxQ, '…'));
+      parts.push(`${theme.bg('userMessageBg', theme.bold(theme.fg('accent', ` /${q} `)))} ${theme.bold(theme.fg('text', 'n/N'))}`);
+    } else {
+      parts.push(key('^F', 'find'));
+    }
+    parts.push(key('Tab', 'msgs'));
+    if (this.options.onStay) parts.push(key('Enter', 'stay'));
+    parts.push(key('^O', 'tools', this.expanded));
+    parts.push(key(this.options.toggleThinkingOnCtrlT ? '^T' : 't', 'thinking', this.hideThinking));
+    parts.push(key('Esc', this.query ? 'clear' : 'back'));
+
+    const right = badge ? ` ${badge} ` : '';
+    const leftRoom = Math.max(1, width - visibleWidth(right));
+    const left = truncateToWidth(` ${parts.join(sep)}`, leftRoom);
+    if (!right || badgeWidth + 2 > width) return [left];
+    const gap = ' '.repeat(Math.max(0, width - visibleWidth(left) - visibleWidth(right)));
+    return [left + gap + right];
   }
 
   private updateMatches(body: string[], width: number): void {
-    const key = `${width}\u0000${this.expanded}\u0000${body.length}\u0000${this.query}`;
+    const key = `${width}\u0000${this.expanded}\u0000${this.hideThinking}\u0000${body.length}\u0000${this.query}`;
     if (key !== this.matchKey) {
       const current = this.matches[this.matchIndex];
       this.matchKey = key;

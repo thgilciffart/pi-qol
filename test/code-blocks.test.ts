@@ -252,3 +252,12 @@ describe('copy button', () => {
     expect(copyTarget('pi-qol-copy:missing')).toEqual({ code: undefined });
   });
 });
+
+test('a code block is highlighted once, however often it is re-wrapped to a new width', () => {
+  let calls = 0;
+  const counting = { ...theme, highlightCode: (code: string) => { calls++; return code.split('\n'); } };
+  for (const width of [40, 39, 38, 40, 30]) renderCodeBlock('const a = 1;\nconst b = 2;', 'ts', width, { theme: counting });
+  expect(calls).toBe(1);
+  renderCodeBlock('const a = 1;\nconst b = 3;', 'ts', 40, { theme: counting });
+  expect(calls).toBe(2);
+});

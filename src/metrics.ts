@@ -3,7 +3,7 @@ import { estimateTokens, getAgentDir, SettingsManager, type ExtensionAPI, type E
 import { TruncatedText } from '@earendil-works/pi-tui';
 import { defaultMetricsConfig, loadMetricsConfig, type MetricsConfig } from './metrics/config.ts';
 import { MetricsEditor } from './metrics/editor.ts';
-import { errorMessage, writeJsonAtomic } from './shared.ts';
+import { errorMessage, formatElapsed, writeJsonAtomic } from './shared.ts';
 import { sanitizeInline } from './status-line/sanitize.ts';
 
 export const METRICS_ENTRY = 'pi-qol-metrics';
@@ -31,12 +31,7 @@ const DEFAULT_CONFIG = defaultMetricsConfig();
 
 function formatWorkingTime(ms: number | undefined): string {
   if (ms === undefined || !Number.isFinite(ms) || ms < 0) return 'Worked n/a';
-  const seconds = Math.floor(ms / 1000);
-  const minutes = Math.floor(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  if (hours > 0) return `Worked for ${hours}h ${minutes % 60}m`;
-  if (minutes > 0) return `Worked for ${minutes}m ${seconds % 60}s`;
-  return `Worked for ${seconds}s`;
+  return `Worked for ${formatElapsed(ms)}`;
 }
 
 export function formatMetrics(stats: ResponseMetrics, config: MetricsConfig = DEFAULT_CONFIG): string {

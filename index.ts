@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { getAgentDir, type ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import ephemeral from './src/ephemeral.ts';
 import betterExport from './src/export/index.ts';
+import workingTimer from './src/working-timer.ts';
 import metrics from './src/metrics.ts';
 import autocomplete from './src/autocomplete.ts';
 import goal from './src/goal.ts';
@@ -25,6 +26,7 @@ const MODULES: Record<FeatureId, (pi: ExtensionAPI) => void> = {
   ephemeral,
   export: betterExport,
   metrics,
+  'working-timer': workingTimer,
   goal,
   autocomplete,
   threads,

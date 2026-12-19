@@ -31,6 +31,7 @@ export const FEATURES = [
   { id: 'status-line', domain: 'display', label: 'Status line', provides: '/statusline', settingsCommand: 'statusline' },
   { id: 'code-blocks', domain: 'display', label: 'Code blocks', provides: 'Framed code with line numbers' },
   { id: 'metrics', domain: 'display', label: 'Response metrics', provides: '/metrics', settingsCommand: 'metrics' },
+  { id: 'working-timer', domain: 'display', label: 'Working timer', provides: 'Elapsed time and interrupt key in the editor border' },
   { id: 'export', domain: 'tools', label: 'HTML export', provides: '/better-export' },
   { id: 'plugins', domain: 'tools', label: 'Plugin manager', provides: '/plugins', settingsCommand: 'plugins' },
 ] as const satisfies readonly QolFeature[];

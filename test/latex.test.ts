@@ -1,6 +1,7 @@
 import { initTheme, getMarkdownTheme } from '@earendil-works/pi-coding-agent';
 import { afterEach, expect, test } from 'bun:test';
 import { getCapabilities, Markdown, rgbColor, setCapabilities } from '@earendil-works/pi-tui';
+import { installInlineMath } from '../src/markdown.ts';
 import { installLatex } from '../src/latex.ts';
 import { installCodeBlocks, uninstallCodeBlocks } from '../src/code-blocks.ts';
 
@@ -46,7 +47,7 @@ test('typesets completed display math, preserves text, and reuses PNGs across wi
   expect(images(md(block).render(80))).toHaveLength(0);
 }, 10000);
 
-test('leaves inline math, unfinished blocks, opt-outs and text-only terminals to Pi', () => {
+test('the image renderer leaves inline math, unfinished blocks, opt-outs and text-only terminals to Pi', () => {
   const samples = ['Inline $a^2$', '$$\\frac{1}', '```tex\n'+block+'\n```'];
   const before = samples.map(s => md(s).render(80));
   const fallback = md(block).render(80);
@@ -95,3 +96,21 @@ test('larger presets allocate more columns and the background pads the image', a
   expect(large.pixels).toBe(small.pixels);
   expect((await render(150, true)).pixels).toBeGreaterThan(large.pixels);
 }, 15000);
+
+test('inline equations wrap as styled text and restore native rendering after shutdown', () => {
+  setCapabilities({ ...original, images: null });
+  const source = String.raw`Try $x^2$ and \(\alpha + \beta\) here.`;
+  const native = md(source).render(80);
+  const untouched = ['`$x^2$`', 'Price $5 and $10', '$x^{', '$\\unknown{x}$', 'plain text'];
+  const before = untouched.map(text => md(text).render(80));
+  dispose = installInlineMath(Markdown.prototype);
+  const lines = md(source).render(80);
+  expect(lines.join('')).toContain(theme.italic('x²'));
+  expect(lines.join('')).toContain(theme.italic('α + β'));
+  expect(md(source).render(12).length).toBeGreaterThan(1);
+  expect(md('**Try $x^2$**').render(80).join('')).toContain(theme.italic('x²'));
+  expect(untouched.map(text => md(text).render(80))).toEqual(before);
+  expect(new Markdown(source, 0, 0, theme, undefined, { renderLatex: false }).render(80).join('')).toContain('$x^2$');
+  dispose?.();
+  expect(md(source).render(80)).toEqual(native);
+});

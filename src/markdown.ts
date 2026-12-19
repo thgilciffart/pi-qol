@@ -1,4 +1,4 @@
-import type { Markdown, MarkdownOptions, MarkdownTheme } from '@earendil-works/pi-tui';
+import { renderLatex, type Markdown, type MarkdownOptions, type MarkdownTheme } from '@earendil-works/pi-tui';
 
 type Token =
   | { type: 'code'; text: string; lang?: string }
@@ -43,4 +43,29 @@ export function setBlockRenderer(target: unknown, type: Token['type'], renderer?
     patches.delete(proto);
   }
   return true;
+}
+
+type InlineToken = { type: string; text?: string; pending?: boolean };
+type InlineRenderer = (this: Owner, tokens: InlineToken[], style?: unknown) => string;
+
+function hasInlineRenderer(value: unknown): value is { renderInlineTokens: InlineRenderer } {
+  return typeof value === 'object' && value !== null && 'renderInlineTokens' in value && typeof value.renderInlineTokens === 'function';
+}
+
+export function installInlineMath(target: unknown) {
+  if (!hasInlineRenderer(target)) return;
+  const original = target.renderInlineTokens;
+  target.renderInlineTokens = function (tokens, style) {
+    if (this.options?.renderLatex === false || !tokens.some(token => token.type === 'latex')) {
+      return original.call(this, tokens, style);
+    }
+    const styled = tokens.map(token => {
+      if (token.type !== 'latex' || token.pending || !token.text) return token;
+      const text = renderLatex(token.text);
+      if (!text || text.includes('\n')) return token;
+      return { type: 'em', tokens: [{ type: 'text', text }] };
+    });
+    return original.call(this, styled, style);
+  };
+  return () => { target.renderInlineTokens = original; };
 }

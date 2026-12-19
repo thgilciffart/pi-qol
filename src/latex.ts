@@ -5,7 +5,7 @@ import { colorToHex, getCapabilities, getCellDimensions, getPngDimensions, Image
 import { copyButton, copyUrlFor, isFullscreenActive } from './code-blocks.ts';
 import { defaults, editLatex, loadLatexSettings, type LatexSettings } from './latex-settings.ts';
 import { errorMessage } from './shared.ts';
-import { setBlockRenderer } from './markdown.ts';
+import { installInlineMath, setBlockRenderer } from './markdown.ts';
 
 type Formula = { png: string; dimensions: ImageDimensions };
 type MathTheme = { colors: Pick<Theme['colors'], 'text' | 'toolPendingBg'>; fg: Theme['fg'] };
@@ -123,8 +123,11 @@ export default function latex(pi: ExtensionAPI): void {
     handler: (_args, ctx) => editLatex({ path, ctx }),
   });
   let dispose: (() => void) | undefined;
+  let restoreInline: (() => void) | undefined;
   pi.on('session_start', (_event, ctx) => {
-    if (!ctx.hasUI || ctx.mode !== 'tui' || !getCapabilities().images) return;
+    if (!ctx.hasUI || ctx.mode !== 'tui') return;
+    restoreInline ??= installInlineMath(Markdown.prototype);
+    if (!getCapabilities().images) return;
     const settings = SettingsManager.create(ctx.cwd, getAgentDir(), { projectTrusted: ctx.isProjectTrusted() });
     if (!settings.getShowImages()) return;
     let display = defaults;
@@ -137,6 +140,8 @@ export default function latex(pi: ExtensionAPI): void {
     });
   });
   pi.on('session_shutdown', () => {
+    restoreInline?.();
+    restoreInline = undefined;
     dispose?.();
     dispose = undefined;
   });

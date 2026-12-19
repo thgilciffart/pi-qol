@@ -12,7 +12,7 @@ Extra commands and shortcuts for [Pi](https://pi.dev).
 - [`/plugins`](#toggle-plugins) turns installed Pi extensions on and off.
 - The editor shows `Working for 12s (esc to interrupt)` while Pi runs. Disable it with `/qol off working-timer`.
 - [Response statistics](docs/reference.md#response-statistics) under each reply.
-- [LaTeX](#latex) typesets display equations in terminals that support images.
+- [LaTeX](#latex) styles inline math and typesets display equations in terminals that support images.
 - [Code block cards](#code-blocks) with line numbers and a Copy button.
 - [`/statusline`](#customise-the-status-line) sets the footer layout and colours.
 - [`/continue`](#continue-interrupted-work) resumes an interrupted reply.
@@ -161,7 +161,7 @@ Pi shows text first. Once the equation is complete, MathJax and resvg render it 
 
 Use `/latex` or press Ctrl+E on LaTeX in `/qol` to choose 75%, 100%, 125%, or 150% and a transparent or theme background. The defaults are 100% and transparent.
 
-Inline math stays as text. Pi also keeps its text rendering for unsupported formulas, narrow panes, and terminals without Kitty or iTerm2 graphics. Enable images in Pi and run `/reload` if needed. Use `/qol off latex` to disable typesetting.
+Inline math such as `$x^2$` and `\(\alpha + \beta\)` uses italic Unicode text. It wraps with the sentence and stays selectable even without image support. Pi also keeps its text rendering for unsupported formulas, narrow panes, and terminals without Kitty or iTerm2 graphics. Enable images in Pi and run `/reload` if needed. Use `/qol off latex` to disable typesetting.
 
 ## Code blocks
 

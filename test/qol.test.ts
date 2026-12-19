@@ -13,7 +13,7 @@ import { DOMAINS, FEATURES, featuresForDomain, resolveTarget, targetChoices, typ
 import { createCommandRegistry, wrapCommandRegistration } from '../src/qol/registry.ts';
 import { fakeTheme, strip } from './status-line/helpers.ts';
 
-const ALL_COMMANDS = ['better-export', 'ephemeral', 'delete', 'delete-threads', 'open', 'goal', 'auto-name', 'continue', 'statusline', 'metrics', 'plugins', 'qol', 'find', 'trim', 'preview', 'side'];
+const ALL_COMMANDS = ['better-export', 'latex', 'ephemeral', 'delete', 'delete-threads', 'open', 'goal', 'auto-name', 'continue', 'statusline', 'metrics', 'plugins', 'qol', 'find', 'trim', 'preview', 'side'];
 const ALL_TOOLS = ['get_goal', 'create_goal', 'update_goal', 'ask_user', 'read_side_chat'];
 const ALL_SHORTCUTS = ['ctrl+f', 'ctrl+/', 'ctrl+alt+b', 'ctrl+alt+c', 'alt+p', 'alt+,', 'alt+.'];
 
@@ -251,7 +251,7 @@ describe('selective registration at extension load', () => {
       await saveQolConfig(configPath, { version: 1, features: { threads: false, goal: false, 'ask-questions': false, ephemeral: false, continue: false, thinking: false, metrics: false, navigator: false, trim: false, preview: false } });
       const host = mockPi();
       qol(host.pi, { configPath });
-      expect([...host.commands.keys()].sort()).toEqual(['auto-name', 'better-export', 'plugins', 'qol', 'statusline']);
+      expect([...host.commands.keys()].sort()).toEqual(['auto-name', 'better-export', 'latex', 'plugins', 'qol', 'statusline']);
       expect(host.tools.size).toBe(0);
       expect(host.shortcuts.size).toBe(0);
       const events = [...host.events.keys()];

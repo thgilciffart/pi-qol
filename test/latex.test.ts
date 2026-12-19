@@ -14,7 +14,7 @@ const sum = String.raw`$$\sum_{n=1}^{\infty}\frac{1}{n^2}=\frac{\pi^2}{6}\qquad\
 const aligned = String.raw`$$\begin{aligned}\nabla\cdot\mathbf E&=\frac{\rho}{\varepsilon_0}\\\nabla\cdot\mathbf B&=0\end{aligned}$$`;
 const md = (text: string) => new Markdown(text, 0, 0, theme);
 const images = (lines: string[]) => lines.filter(line => line.includes('\x1b_G'));
-const current = () => ({ colors: { text: rgbColor(230, 230, 230) }, fg: (_name: string, text: string) => text });
+const current = () => ({ colors: { text: rgbColor(230, 230, 230), toolPendingBg: rgbColor(40, 40, 40) }, fg: (_name: string, text: string) => text });
 let dispose: (() => void) | undefined;
 
 afterEach(() => {
@@ -74,3 +74,24 @@ test('an invalid formula stays as text and the next equation renders on iTerm2',
   expect(invalid.render(80)).toEqual(fallback);
   expect(valid.render(80).some(row => row.includes('1337;File='))).toBe(true);
 }, 10000);
+
+test('larger presets allocate more columns and the background pads the image', async () => {
+  setCapabilities({ ...original, images: 'kitty' });
+  async function render(size: 75 | 150, background: boolean) {
+    const done = Promise.withResolvers<void>();
+    dispose = installLatex({ settings: { size, background }, theme: current, redraw: () => done.resolve() });
+    const doc = md(block);
+    doc.render(120);
+    await done.promise;
+    const [line] = images(doc.render(120));
+    dispose();
+    if (!line) throw new Error('Missing equation');
+    const png = Buffer.from(line.slice(line.indexOf(';') + 1).split('\x1b')[0] ?? '', 'base64');
+    return { columns: Number(line.match(/,c=(\d+)/)?.[1]), pixels: png.readUInt32BE(16) };
+  }
+  const small = await render(75, false);
+  const large = await render(150, false);
+  expect(large.columns).toBeGreaterThan(small.columns);
+  expect(large.pixels).toBe(small.pixels);
+  expect((await render(150, true)).pixels).toBeGreaterThan(large.pixels);
+}, 15000);

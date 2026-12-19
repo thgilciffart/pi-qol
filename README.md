@@ -157,7 +157,9 @@ $$
 $$
 ```
 
-Pi shows text first. Once the equation is complete, MathJax and resvg render it locally as a transparent image. No TeX installation is required. With code block cards enabled in fullscreen Pi, **Copy** copies the LaTeX inside the delimiters.
+Pi shows text first. Once the equation is complete, MathJax and resvg render it locally as an image. No TeX installation is required. With code block cards enabled in fullscreen Pi, **Copy** copies the LaTeX inside the delimiters.
+
+Use `/latex` or press Ctrl+E on LaTeX in `/qol` to choose 75%, 100%, 125%, or 150% and a transparent or theme background. The defaults are 100% and transparent.
 
 Inline math stays as text. Pi also keeps its text rendering for unsupported formulas, narrow panes, and terminals without Kitty or iTerm2 graphics. Enable images in Pi and run `/reload` if needed. Use `/qol off latex` to disable typesetting.
 

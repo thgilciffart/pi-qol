@@ -1,19 +1,21 @@
+import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { getAgentDir, SettingsManager, type ExtensionAPI, type Theme } from '@earendil-works/pi-coding-agent';
-import { colorToRgb, getCapabilities, getCellDimensions, getPngDimensions, Image, type ImageDimensions, Markdown } from '@earendil-works/pi-tui';
+import { colorToHex, getCapabilities, getCellDimensions, getPngDimensions, Image, type ImageDimensions, Markdown, visibleWidth } from '@earendil-works/pi-tui';
 import { copyButton, copyUrlFor, isFullscreenActive } from './code-blocks.ts';
+import { defaults, editLatex, loadLatexSettings, type LatexSettings } from './latex-settings.ts';
+import { errorMessage } from './shared.ts';
 import { setBlockRenderer } from './markdown.ts';
 
 type Formula = { png: string; dimensions: ImageDimensions };
-type MathTheme = { colors: Pick<Theme['colors'], 'text'>; fg: Theme['fg'] };
-type Job = { source: string; color: string; owners: Set<Pick<Markdown, 'invalidate'>> };
+type MathTheme = { colors: Pick<Theme['colors'], 'text' | 'toolPendingBg'>; fg: Theme['fg'] };
+type Job = { source: string; color: string; background?: string; owners: Set<Pick<Markdown, 'invalidate'>> };
 
-function foreground(theme: MathTheme): string {
-  const { r, g, b } = colorToRgb(theme.colors.text);
-  return `rgb(${r},${g},${b})`;
-}
-
-export function installLatex({ theme, redraw }: { theme: () => MathTheme; redraw: () => void }) {
+export function installLatex({ theme, redraw, settings = defaults }: {
+  theme: () => MathTheme;
+  redraw: () => void;
+  settings?: LatexSettings;
+}) {
   const cache = new Map<string, Formula | null>();
   const pending = new Map<string, Job>();
   const placements = new WeakMap<object, { key: string; formula: Formula; columns: number; image: Image }>();
@@ -60,21 +62,23 @@ export function installLatex({ theme, redraw }: { theme: () => MathTheme; redraw
       finish(null);
     }, 5000);
     timer.unref();
-    worker.postMessage({ source: job.source, color: job.color });
+    worker.postMessage({ source: job.source, color: job.color, background: job.background });
   }
 
   setBlockRenderer(Markdown, 'latexBlock', function (token, width, _next, style) {
     if (token.type !== 'latexBlock' || style || token.pending || !token.text || token.text.length > 4096 ||
         this.options?.renderLatex === false || !getCapabilities().images || width < 6) return;
-    const color = foreground(theme());
-    const key = color + ':' + token.text;
+    const current = theme();
+    const color = colorToHex(current.colors.text);
+    const background = settings.background ? colorToHex(current.colors.toolPendingBg) : undefined;
+    const key = `${color}:${background}:${token.text}`;
     let placement = placements.get(token);
     const formula = placement?.key === key ? placement.formula : cache.get(key);
     if (formula === undefined) {
       let job = pending.get(key);
       if (!job) {
         if (pending.size >= 128) return;
-        job = { source: token.text, color, owners: new Set() };
+        job = { source: token.text, color, background, owners: new Set() };
         pending.set(key, job);
       }
       job.owners.add(this);
@@ -83,7 +87,7 @@ export function installLatex({ theme, redraw }: { theme: () => MathTheme; redraw
     }
     if (!formula) return;
     const { widthPx, heightPx } = getCellDimensions();
-    const pixelsPerRow = 36;
+    const pixelsPerRow = 36 * 100 / settings.size;
     const columns = Math.ceil(formula.dimensions.widthPx * heightPx / (pixelsPerRow * widthPx));
     if (columns > (width - 2) * 1.5) return;
     if (!placement || placement.formula !== formula || placement.columns !== columns) {
@@ -94,8 +98,9 @@ export function installLatex({ theme, redraw }: { theme: () => MathTheme; redraw
     }
     const lines = [...placement.image.render(width)];
     if (isFullscreenActive()) {
-      const current = theme();
-      lines.push(copyButton(copyUrlFor(token.text), (_, text) => current.fg('muted', text)));
+      const button = copyButton(copyUrlFor(token.text), (_, text) => current.fg('muted', text));
+      const gap = Math.min(columns, width - 2) - visibleWidth(button);
+      if (width >= visibleWidth(button)) lines.unshift(' '.repeat(Math.max(0, gap)) + button);
     }
     return lines;
   });
@@ -112,13 +117,21 @@ export function installLatex({ theme, redraw }: { theme: () => MathTheme; redraw
 }
 
 export default function latex(pi: ExtensionAPI): void {
+  const path = join(getAgentDir(), 'pi-qol', 'latex.json');
+  pi.registerCommand('latex', {
+    description: 'Set display equation size and background',
+    handler: (_args, ctx) => editLatex({ path, ctx }),
+  });
   let dispose: (() => void) | undefined;
   pi.on('session_start', (_event, ctx) => {
     if (!ctx.hasUI || ctx.mode !== 'tui' || !getCapabilities().images) return;
     const settings = SettingsManager.create(ctx.cwd, getAgentDir(), { projectTrusted: ctx.isProjectTrusted() });
     if (!settings.getShowImages()) return;
+    let display = defaults;
+    try { display = loadLatexSettings(path); }
+    catch (error) { ctx.ui.notify(errorMessage(error), 'warning'); }
     ctx.ui.setWidget('pi-qol-latex', tui => {
-      dispose ??= installLatex({ theme: () => ctx.ui.theme, redraw: () => tui.requestRender() });
+      dispose ??= installLatex({ settings: display, theme: () => ctx.ui.theme, redraw: () => tui.requestRender() });
       queueMicrotask(() => ctx.ui.setWidget('pi-qol-latex', undefined));
       return { render: () => [], invalidate() {} };
     });

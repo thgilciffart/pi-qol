@@ -7,6 +7,7 @@ import latex from './src/latex.ts';
 import metrics from './src/metrics.ts';
 import autocomplete from './src/autocomplete.ts';
 import goal from './src/goal.ts';
+import tasks from './src/tasks/index.ts';
 import threads from './src/threads.ts';
 import navigator from './src/navigator.ts';
 import trim from './src/trim.ts';
@@ -30,6 +31,7 @@ const MODULES: Record<FeatureId, (pi: ExtensionAPI) => void> = {
   latex,
   'working-timer': workingTimer,
   goal,
+  tasks,
   autocomplete,
   threads,
   navigator,

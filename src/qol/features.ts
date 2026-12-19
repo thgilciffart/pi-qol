@@ -23,6 +23,7 @@ export const FEATURES = [
   { id: 'trim', domain: 'threads', label: 'Trim', provides: 'Alt+T in /tree' },
   { id: 'ephemeral', domain: 'threads', label: 'Ephemeral chats', provides: '/ephemeral, Alt+P, /save' },
   { id: 'goal', domain: 'agent', label: 'Goals', provides: '/goal and goal tools' },
+  { id: 'tasks', domain: 'agent', label: 'Tasks', provides: '/tasks, Alt+T, task tools' },
   { id: 'continue', domain: 'agent', label: 'Continue', provides: '/continue, Ctrl+Alt+C' },
   { id: 'thinking', domain: 'agent', label: 'Thinking keys', provides: 'Alt+, and Alt+.' },
   { id: 'ask-questions', domain: 'agent', label: 'Ask questions', provides: 'ask_user tool' },

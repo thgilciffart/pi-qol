@@ -7,7 +7,7 @@
 | Tab | Feature IDs |
 | --- | --- |
 | Threads | `threads`, `auto-name`, `navigator`, `trim`, `ephemeral` |
-| Agent | `goal`, `continue`, `thinking`, `ask-questions`, `autocomplete` |
+| Agent | `goal`, `tasks`, `continue`, `thinking`, `ask-questions`, `autocomplete` |
 | Display | `preview`, `status-line`, `code-blocks`, `metrics`, `working-timer`, `latex` |
 | Tools | `export`, `plugins` |
 

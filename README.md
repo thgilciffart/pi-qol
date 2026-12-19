@@ -9,8 +9,9 @@ Extra commands and shortcuts for [Pi](https://pi.dev).
 - [Autocomplete](#autocomplete) suggests your next message after Pi replies.
 - [Automatic thread names](#name-threads) for new chats.
 - [`/goal`](#work-toward-a-goal) keeps the agent working toward an outcome.
+- [`/tasks`](#track-tasks) shows a Claude Code–style task list above the editor.
 - [`/plugins`](#toggle-plugins) turns installed Pi extensions on and off.
-- The editor shows `Working for 12s (esc to interrupt)` while Pi runs. Disable it with `/qol off working-timer`.
+- The editor shows `Working for 12s (esc to interrupt)` while Pi runs, or the active task's form. Disable it with `/qol off working-timer`.
 - [Response statistics](docs/reference.md#response-statistics) under each reply.
 - [LaTeX](#latex) typesets display and inline math in terminals that support images.
 - [Code block cards](#code-blocks) with line numbers and a Copy button.
@@ -134,6 +135,24 @@ The agent keeps working until it verifies the goal is done. The editor border sh
 - A normal message steers the goal without pausing it.
 
 A reopened session restores its goal as paused. See the [goal reference](docs/goals.md).
+
+## Track tasks
+
+For multi-step work, the agent keeps a task list with `task_create`, `task_update`, `task_get`, and `task_list`. The open tasks appear above the editor:
+
+```text
+└  ■ Choose a date, time, and location for the picnic
+   □ Plan the food and drink list › blocked by #1
+   ✔ Prepare gear and send invitations
+```
+
+- `■` is in progress, `□` is pending, and `✔` is completed.
+- Alt+T or `/tasks` shows or hides the widget. `/tasks list` prints the list, and `/tasks clear` removes every task.
+- While a task is in progress, its present-continuous `activeForm` (or its subject) becomes the working message.
+- Tasks with dependencies show `› blocked by #1`. The agent cannot block a task on itself or create a dependency cycle.
+- When every task is completed, the list clears at the end of the turn. Otherwise it persists across turns and session reloads.
+
+See the [task reference](docs/tasks.md).
 
 ## Toggle plugins
 

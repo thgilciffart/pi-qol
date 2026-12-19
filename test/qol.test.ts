@@ -14,9 +14,9 @@ import { DOMAINS, FEATURES, featuresForDomain, resolveTarget, targetChoices, typ
 import { createCommandRegistry, wrapCommandRegistration } from '../src/qol/registry.ts';
 import { fakeTheme, strip } from './status-line/helpers.ts';
 
-const ALL_COMMANDS = ['better-export', 'latex', 'ephemeral', 'delete', 'delete-threads', 'open', 'goal', 'auto-name', 'continue', 'statusline', 'metrics', 'plugins', 'qol', 'find', 'trim', 'preview', 'side'];
-const ALL_TOOLS = ['get_goal', 'create_goal', 'update_goal', 'ask_user', 'read_side_chat'];
-const ALL_SHORTCUTS = ['ctrl+f', 'ctrl+/', 'ctrl+alt+b', 'ctrl+alt+c', 'alt+p', 'alt+,', 'alt+.'];
+const ALL_COMMANDS = ['better-export', 'latex', 'ephemeral', 'delete', 'delete-threads', 'open', 'goal', 'tasks', 'auto-name', 'continue', 'statusline', 'metrics', 'plugins', 'qol', 'find', 'trim', 'preview', 'side'];
+const ALL_TOOLS = ['get_goal', 'create_goal', 'update_goal', 'task_create', 'task_update', 'task_get', 'task_list', 'ask_user', 'read_side_chat'];
+const ALL_SHORTCUTS = ['ctrl+f', 'ctrl+/', 'ctrl+alt+b', 'ctrl+alt+c', 'alt+p', 'alt+t', 'alt+,', 'alt+.'];
 
 function defaultExpanded(): Record<FeatureId, boolean> {
   return Object.fromEntries(FEATURES.map(feature => [feature.id, !OPT_IN_FEATURES.includes(feature.id)])) as Record<FeatureId, boolean>;
@@ -249,7 +249,7 @@ describe('selective registration at extension load', () => {
     const dir = await mkdtemp(join(tmpdir(), 'pi-qol-load-'));
     try {
       const configPath = join(dir, 'qol.json');
-      await saveQolConfig(configPath, { version: 1, features: { threads: false, goal: false, 'ask-questions': false, ephemeral: false, continue: false, thinking: false, metrics: false, navigator: false, trim: false, preview: false } });
+      await saveQolConfig(configPath, { version: 1, features: { threads: false, goal: false, tasks: false, 'ask-questions': false, ephemeral: false, continue: false, thinking: false, metrics: false, navigator: false, trim: false, preview: false } });
       const host = mockPi();
       qol(host.pi, { configPath });
       expect([...host.commands.keys()].sort()).toEqual(['auto-name', 'better-export', 'latex', 'plugins', 'qol', 'statusline']);

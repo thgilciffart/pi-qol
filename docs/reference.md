@@ -35,6 +35,7 @@ TTFT and rate are estimates because one stream chunk can hold several tokens. A 
 | `/latex` | Sets display size and background, inline math mode (Typeset, Compact, Unicode), and inline height. |
 | `/metrics` | Chooses the response statistics. |
 | `/goal [objective]` | Shows or sets the goal. See the [goal reference](goals.md). |
+| `/tasks [show\|hide\|list\|clear]` | Shows, hides, lists, or clears the task list. Alt+T toggles the widget. See the [task reference](tasks.md). |
 | `/find [text]` | Opens the [session viewer](#transcript-viewer) on the current branch. With text, starts the search. Ctrl+F does the same with no text. |
 | `/preview [path]` | Shows a file in the [sidebar](../README.md#sidebar). With no path, opens the sidebar launcher. |
 | `/side [prompt]` | Starts a side chat in the [sidebar](../README.md#sidebar) from the current conversation. |

@@ -35,5 +35,4 @@ export function snapshot(overrides: Partial<StatusSnapshot> = {}): StatusSnapsho
   };
 }
 
-// eslint-disable-next-line no-control-regex
 export const strip = (text: string) => text.replace(/\x1b\[[0-9;:]*m/g, '');

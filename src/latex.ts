@@ -11,10 +11,11 @@ type Formula = { png: string; dimensions: ImageDimensions };
 type MathTheme = { colors: Pick<Theme['colors'], 'text' | 'toolPendingBg'>; fg: Theme['fg'] };
 type Job = { source: string; color: string; background?: string; owners: Set<Pick<Markdown, 'invalidate'>> };
 
-export function installLatex({ theme, redraw, settings = defaults }: {
+export function installLatex({ theme, redraw, settings = defaults, onError }: {
   theme: () => MathTheme;
   redraw: () => void;
   settings?: LatexSettings;
+  onError?: (error: Error) => void;
 }) {
   const cache = new Map<string, Formula | null>();
   const pending = new Map<string, Job>();
@@ -45,13 +46,14 @@ export function installLatex({ theme, redraw, settings = defaults }: {
       worker = new Worker(new URL('./latex-worker.mjs', import.meta.url), { resourceLimits: { maxOldGenerationSizeMb: 128 } });
       worker.unref();
       const active = worker;
-      worker.once('error', () => {
+      worker.once('error', (error: Error) => {
         if (worker !== active) return;
         worker = undefined;
         clearTimeout(timer);
         timer = undefined;
         pending.clear();
         setBlockRenderer(Markdown, 'latexBlock');
+        onError?.(error);
       });
     }
     worker.once('message', finish);
@@ -132,9 +134,12 @@ export default function latex(pi: ExtensionAPI): void {
     if (!settings.getShowImages()) return;
     let display = defaults;
     try { display = loadLatexSettings(path); }
-    catch (error) { ctx.ui.notify(errorMessage(error), 'warning'); }
+    catch (error) { ctx.ui.notify(`LaTeX uses defaults. ${errorMessage(error)} Open /latex to reset.`, 'warning'); }
     ctx.ui.setWidget('pi-qol-latex', tui => {
-      dispose ??= installLatex({ settings: display, theme: () => ctx.ui.theme, redraw: () => tui.requestRender() });
+      dispose ??= installLatex({
+        settings: display, theme: () => ctx.ui.theme, redraw: () => tui.requestRender(),
+        onError: error => ctx.ui.notify(`LaTeX switched to text. ${errorMessage(error)}`, 'warning'),
+      });
       queueMicrotask(() => ctx.ui.setWidget('pi-qol-latex', undefined));
       return { render: () => [], invalidate() {} };
     });

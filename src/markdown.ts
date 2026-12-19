@@ -25,13 +25,11 @@ export function setBlockRenderer(target: unknown, type: Token['type'], renderer?
     proto.renderToken = function (token, width, next, style) {
       const render = renderers.get(token?.type);
       if (render && typeof token.text === 'string') {
-        try {
-          const lines = render.call(this, token, width, next, style);
-          if (lines) {
-            if (next && next !== 'space') lines.push('');
-            return lines;
-          }
-        } catch {}
+        const lines = render.call(this, token, width, next, style);
+        if (lines) {
+          if (next && next !== 'space') lines.push('');
+          return lines;
+        }
       }
       return original.call(this, token, width, next, style);
     };

@@ -10,10 +10,11 @@ import { Resvg } from '@resvg/resvg-js';
 
 const adaptor = liteAdaptor();
 RegisterHTMLHandler(adaptor);
+const invalidTex = Symbol('invalid TeX');
 const output = new SVG({ fontCache: 'none' });
 
 async function typeset(source, color, background) {
-  const input = new TeX({ packages: ['base', 'ams'], maxMacros: 1000, maxBuffer: 8192, formatError: (_, error) => { throw error; } });
+  const input = new TeX({ packages: ['base', 'ams'], maxMacros: 1000, maxBuffer: 8192, formatError: () => { throw invalidTex; } });
   const doc = mathjax.document('', { InputJax: input, OutputJax: output });
   const root = await doc.convertPromise(source, { display: true });
   const node = adaptor.firstChild(root);
@@ -37,5 +38,10 @@ async function typeset(source, color, background) {
 }
 
 parentPort.on('message', async ({ source, color, background }) => {
-  parentPort.postMessage(await typeset(source, color, background).catch(() => null));
+  try {
+    parentPort.postMessage(await typeset(source, color, background));
+  } catch (error) {
+    if (error !== invalidTex) throw error;
+    parentPort.postMessage(null);
+  }
 });

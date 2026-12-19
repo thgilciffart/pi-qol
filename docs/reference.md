@@ -32,6 +32,7 @@ TTFT and rate are estimates because one stream chunk can hold several tokens. A 
 | `/continue` | Resumes an interrupted reply. Same as Ctrl+Alt+C. |
 | `/auto-name [option]` | Sets up automatic thread names. See the [automatic naming reference](auto-name.md). |
 | `/statusline [option]` | Opens the status line editor. See the [status line reference](status-line.md). |
+| `/latex` | Sets the size and background of display equations. |
 | `/metrics` | Chooses the response statistics. |
 | `/goal [objective]` | Shows or sets the goal. See the [goal reference](goals.md). |
 | `/find [text]` | Opens the [session viewer](#transcript-viewer) on the current branch. With text, starts the search. Ctrl+F does the same with no text. |

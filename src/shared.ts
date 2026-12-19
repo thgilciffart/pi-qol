@@ -1,10 +1,33 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import type { ExtensionContext, SessionEntry } from '@earendil-works/pi-coding-agent';
+import type { ExtensionCommandContext, ExtensionContext, SessionEntry } from '@earendil-works/pi-coding-agent';
 
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+export async function reloadAfterSave(ctx: ExtensionCommandContext): Promise<void> {
+  if (!ctx.isIdle() || ctx.hasPendingMessages()) {
+    ctx.ui.notify('Saved. Run /reload when Pi is idle.', 'info');
+    return;
+  }
+  try {
+    await ctx.reload();
+  } catch (error) {
+    ctx.ui.notify(`Saved, but reload failed: ${errorMessage(error)} Run /reload.`, 'error');
+  }
+}
+
+export async function backupInvalidSettings(path: string): Promise<string | undefined> {
+  const target = `${path}.invalid-${Date.now()}`;
+  try {
+    await copyFile(path, target);
+    return target;
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return;
+    throw error;
+  }
 }
 
 export async function writeJsonAtomic(path: string, value: unknown): Promise<void> {

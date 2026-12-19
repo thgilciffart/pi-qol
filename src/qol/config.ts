@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { copyFile, mkdir, readFile as readFileAsync } from 'node:fs/promises';
-import { dirname } from 'node:path';
-import { errorMessage, writeJsonAtomic } from '../shared.ts';
+import { readFile as readFileAsync } from 'node:fs/promises';
+import { backupInvalidSettings, errorMessage, writeJsonAtomic } from '../shared.ts';
 import { DOMAINS, FEATURES, featuresForDomain, isFeatureId, type DomainId, type FeatureId } from './features.ts';
 
 /** Stores overrides of the bundled defaults. */
@@ -74,13 +73,7 @@ export function loadQolConfigSync(path: string): QolLoadResult {
 /** Returns the backup path when an existing invalid file was copied aside. */
 export async function saveQolConfig(path: string, config: QolConfig, options: { backupExisting?: boolean } = {}): Promise<string | undefined> {
   const validated = validateQolConfig(config);
-  await mkdir(dirname(path), { recursive: true });
-  let backup: string | undefined;
-  if (options.backupExisting) {
-    const target = `${path}.invalid-${Date.now()}`;
-    try { await copyFile(path, target); backup = target; }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-  }
+  const backup = options.backupExisting ? await backupInvalidSettings(path) : undefined;
   await writeJsonAtomic(path, validated);
   return backup;
 }

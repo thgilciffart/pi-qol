@@ -1,19 +1,19 @@
 import { readFileSync } from 'node:fs';
 import type { ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
-import { errorMessage, writeJsonAtomic } from './shared.ts';
+import { Type, type Static } from 'typebox';
+import { Value } from 'typebox/value';
+import { backupInvalidSettings, errorMessage, reloadAfterSave, writeJsonAtomic } from './shared.ts';
 
 const sizes = [75, 100, 125, 150] as const;
-export type LatexSettings = { size: typeof sizes[number]; background: boolean };
+const schema = Type.Object({ size: Type.Enum(sizes), background: Type.Boolean() });
+export type LatexSettings = Static<typeof schema>;
 export const defaults: LatexSettings = { size: 100, background: false };
 
 export function loadLatexSettings(path: string): LatexSettings {
   try {
     const data: unknown = JSON.parse(readFileSync(path, 'utf8'));
-    if (data && typeof data === 'object' && 'size' in data && 'background' in data) {
-      const size = sizes.find(value => value === data.size);
-      if (size && typeof data.background === 'boolean') return { size, background: data.background };
-    }
-    throw new Error('Invalid LaTeX settings.');
+    if (Value.Check(schema, data)) return data;
+    throw new SyntaxError('Invalid display settings.');
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return defaults;
     throw error;
@@ -23,8 +23,13 @@ export function loadLatexSettings(path: string): LatexSettings {
 export async function editLatex({ path, ctx }: { path: string; ctx: ExtensionCommandContext }) {
   if (!ctx.hasUI) return;
   try {
-    const initial = loadLatexSettings(path);
-    const draft = { ...initial };
+    let initial: LatexSettings | undefined;
+    try { initial = loadLatexSettings(path); }
+    catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      ctx.ui.notify('Invalid LaTeX settings. Save to back up the file and replace it.', 'warning');
+    }
+    const draft = { ...(initial ?? defaults) };
     while (true) {
       const size = `Size  ${draft.size}%`;
       const background = `Background  ${draft.background ? 'Theme' : 'Transparent'}`;
@@ -33,9 +38,10 @@ export async function editLatex({ path, ctx }: { path: string; ctx: ExtensionCom
         const selected = await ctx.ui.select('Equation size', sizes.map(value => `${value}%`));
         draft.size = sizes.find(value => `${value}%` === selected) ?? draft.size;
       } else if (choice === background) draft.background = !draft.background;
-      else if (choice === 'Save' && (draft.size !== initial.size || draft.background !== initial.background)) {
+      else if (choice === 'Save' && (!initial || draft.size !== initial.size || draft.background !== initial.background)) {
+        if (!initial) await backupInvalidSettings(path);
         await writeJsonAtomic(path, draft);
-        await ctx.reload();
+        await reloadAfterSave(ctx);
         return;
       } else return;
     }

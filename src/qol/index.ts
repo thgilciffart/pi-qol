@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { getAgentDir, type ExtensionAPI, type ExtensionCommandContext, type ExtensionContext } from '@earendil-works/pi-coding-agent';
-import { errorMessage } from '../shared.ts';
+import { errorMessage, reloadAfterSave } from '../shared.ts';
 import { parseQolArgs, qolCompletions } from './commands.ts';
 import {
   cloneQolConfig, defaultQolConfig, describeFeatures, expandFeatures, loadQolConfig, sameFeatures, saveQolConfig,
@@ -38,19 +38,6 @@ export default function qolCommand(pi: ExtensionAPI, options: QolCommandOptions 
     if (backup) ctx.ui.notify(`Backed up the bad settings file to ${backup}.`, 'info');
   }
 
-  /** Features register only at load, so saved settings need a reload. */
-  async function reload(ctx: ExtensionCommandContext): Promise<void> {
-    if (!ctx.isIdle() || ctx.hasPendingMessages()) {
-      ctx.ui.notify('Saved. Run /reload when Pi is idle.', 'info');
-      return;
-    }
-    try {
-      await ctx.reload();
-    } catch (error) {
-      ctx.ui.notify(`Saved, but reload failed: ${errorMessage(error)} Run /reload.`, 'error');
-    }
-  }
-
   async function toggle(enabled: boolean, target: QolTarget, ctx: ExtensionCommandContext): Promise<void> {
     const loaded = await loadQolConfig(configPath);
     const config = cloneQolConfig(loaded.config);
@@ -64,7 +51,7 @@ export default function qolCommand(pi: ExtensionAPI, options: QolCommandOptions 
     }
     await persist(config, ctx, loaded.status === 'invalid');
     ctx.ui.notify(`${label} ${enabled ? 'on' : 'off'}.`, 'info');
-    await reload(ctx);
+    await reloadAfterSave(ctx);
   }
 
   async function reset(ctx: ExtensionCommandContext): Promise<void> {
@@ -75,7 +62,7 @@ export default function qolCommand(pi: ExtensionAPI, options: QolCommandOptions 
     }
     await persist(defaultQolConfig(), ctx, loaded.status === 'invalid');
     ctx.ui.notify('Default settings restored.', 'info');
-    await reload(ctx);
+    await reloadAfterSave(ctx);
   }
 
   async function openEditor(ctx: ExtensionCommandContext): Promise<void> {
@@ -96,7 +83,7 @@ export default function qolCommand(pi: ExtensionAPI, options: QolCommandOptions 
         }, done));
       if (result.kind === 'cancel') {
         ctx.ui.notify('Changes discarded.', 'info');
-        if (settingsReloadPending) await reload(ctx);
+        if (settingsReloadPending) await reloadAfterSave(ctx);
         return;
       }
       if (result.kind === 'edit') {
@@ -121,12 +108,12 @@ export default function qolCommand(pi: ExtensionAPI, options: QolCommandOptions 
       const next = storeFeatures(result.features);
       if (loaded.status !== 'invalid' && sameFeatures(loaded.config, next)) {
         ctx.ui.notify('No changes.', 'info');
-        if (settingsReloadPending) await reload(ctx);
+        if (settingsReloadPending) await reloadAfterSave(ctx);
         return;
       }
       await persist(next, ctx, loaded.status === 'invalid');
       ctx.ui.notify('Saved.', 'info');
-      await reload(ctx);
+      await reloadAfterSave(ctx);
       return;
     }
   }

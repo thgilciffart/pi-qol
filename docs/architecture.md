@@ -35,6 +35,7 @@
 | Feature | Data | Storage |
 | --- | --- | --- |
 | Bundle settings | Feature switches | `<agent directory>/pi-qol/qol.json` |
+| LaTeX | Display size and background | `<agent directory>/pi-qol/latex.json` |
 | Autocomplete | Prediction model, effort and prompt | `<agent directory>/pi-qol/autocomplete.json` |
 | Goals | Objective, status, budget, tokens, time, and turns | `pi-qol-goal` session entries |
 | Goal continuation | Hidden requests to keep working | `pi-qol-goal-continuation` messages |

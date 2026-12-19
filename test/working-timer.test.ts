@@ -25,9 +25,12 @@ test('the working timer advances, resets between runs and clears on shutdown', a
 });
 
 test('elapsed time uses at most two units', () => {
+  expect(formatElapsed(0)).toBe('0s');
   expect(formatElapsed(59_999)).toBe('59s');
-  expect(formatElapsed(60_000)).toBe('1m 0s');
+  expect(formatElapsed(60_000)).toBe('1m');
+  expect(formatElapsed(61_000)).toBe('1m 1s');
   expect(formatElapsed(3_599_999)).toBe('59m 59s');
-  expect(formatElapsed(3_600_000)).toBe('1h 0m');
+  expect(formatElapsed(3_600_000)).toBe('1h');
+  expect(formatElapsed(7_200_000)).toBe('2h');
   expect(formatElapsed(4_503_000)).toBe('1h 15m');
 });

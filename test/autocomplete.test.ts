@@ -84,6 +84,29 @@ test('predicts after a reply, renders inline, and Tab fills the draft without su
   expect(h.ctx.ui.getEditorComponent()).toBeUndefined();
 });
 
+test('clearing a draft restores the saved suggestion without another request', async () => {
+  const h = mount();
+  h.emit('agent_settled');
+  h.calls[0].finish('Run the tests next');
+  await Promise.resolve();
+  const preview = h.render();
+  expect(preview).toContain('Tab');
+  h.editor.handleInput('x');
+  expect(h.render()).not.toContain('Tab');
+  h.editor.handleInput('\x7f');
+  expect(h.editor.getText()).toBe('');
+  expect(h.render()).toBe(preview);
+  h.editor.setText('another draft');
+  expect(h.render()).not.toContain('Tab');
+  h.editor.setText('');
+  expect(h.render()).toBe(preview);
+  expect(h.calls).toHaveLength(1);
+  h.editor.handleInput('\t');
+  expect(h.editor.getText()).toBe('Run the tests next');
+  h.editor.setText('');
+  expect(h.render()).not.toContain('Tab');
+});
+
 test('typing cancels an in-flight prediction and never requests a draft completion', async () => {
   const h = mount();
   h.emit('agent_settled');

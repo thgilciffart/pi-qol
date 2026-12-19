@@ -63,7 +63,10 @@ export default function autocomplete(pi: ExtensionAPI, path = join(getAgentDir()
       const render = component.render.bind(component);
       const input = component.handleInput.bind(component);
       const setText = component.setText.bind(component);
-      component.setText = text => { clear(); setText(text); };
+      component.setText = text => {
+        if (pending) clear();
+        setText(text);
+      };
       component.render = width => {
         const rows = render(width);
         visible = false;
@@ -77,12 +80,12 @@ export default function autocomplete(pi: ExtensionAPI, path = join(getAgentDir()
       };
       component.handleInput = data => {
         const text = visible && !component.getText() && !component.isShowingAutocomplete?.() ? suggestion : undefined;
-        clear();
-        if (text && matchesKey(data, 'tab')) {
-          setText(text);
+        if (text && (matchesKey(data, 'tab') || matchesKey(data, 'escape'))) {
+          clear();
+          if (matchesKey(data, 'tab')) setText(text);
           return;
         }
-        if (text && matchesKey(data, 'escape')) return;
+        if (pending || matchesKey(data, 'enter')) clear();
         input(data);
       };
     });

@@ -1,0 +1,76 @@
+import { initTheme, getMarkdownTheme } from '@earendil-works/pi-coding-agent';
+import { afterEach, expect, test } from 'bun:test';
+import { getCapabilities, Markdown, rgbColor, setCapabilities } from '@earendil-works/pi-tui';
+import { installLatex } from '../src/latex.ts';
+import { installCodeBlocks, uninstallCodeBlocks } from '../src/code-blocks.ts';
+
+const original = getCapabilities();
+initTheme('dark', false);
+const theme = getMarkdownTheme();
+const math = String.raw`\int_{-\infty}^\infty e^{-x^2}\,dx=\sqrt{\pi}`;
+const block = '$$\n' + math + '\n$$';
+const matrix = String.raw`\[A=\begin{pmatrix}a&b\\c&d\end{pmatrix}\]`;
+const sum = String.raw`$$\sum_{n=1}^{\infty}\frac{1}{n^2}=\frac{\pi^2}{6}\qquad\lim_{n\to\infty}\left(1+\frac1n\right)^n=e$$`;
+const aligned = String.raw`$$\begin{aligned}\nabla\cdot\mathbf E&=\frac{\rho}{\varepsilon_0}\\\nabla\cdot\mathbf B&=0\end{aligned}$$`;
+const md = (text: string) => new Markdown(text, 0, 0, theme);
+const images = (lines: string[]) => lines.filter(line => line.includes('\x1b_G'));
+const current = () => ({ colors: { text: rgbColor(230, 230, 230) }, fg: (_name: string, text: string) => text });
+let dispose: (() => void) | undefined;
+
+afterEach(() => {
+  dispose?.();
+  uninstallCodeBlocks(Markdown);
+  setCapabilities(original);
+});
+
+test('typesets completed display math, preserves text, and reuses PNGs across widths', async () => {
+  setCapabilities({ ...original, images: 'kitty' });
+  installCodeBlocks(Markdown, () => ({}));
+  const doc = md(['Before $x^2$', block, sum, matrix, aligned, 'After'].join('\n\n'));
+  let count = 0;
+  const done = Promise.withResolvers<void>();
+  dispose = installLatex({ theme: current, redraw: () => { if (++count === 4) done.resolve(); } });
+  expect(images(doc.render(80))).toHaveLength(0);
+  await done.promise;
+  const lines = doc.render(80);
+  expect(lines[0]).toContain('Before');
+  expect(lines.at(-1)).toContain('After');
+  expect(images(lines)).toHaveLength(4);
+  expect(images(lines)[0]).toContain('iVBORw0KGgo');
+  expect(images(doc.render(6))).toHaveLength(0);
+  uninstallCodeBlocks(Markdown);
+  expect(images(doc.render(60))).toHaveLength(4);
+  expect(images(md(block).render(80))).toHaveLength(1);
+  expect(count).toBe(4);
+  dispose();
+  expect(images(md(block).render(80))).toHaveLength(0);
+}, 10000);
+
+test('leaves inline math, unfinished blocks, opt-outs and text-only terminals to Pi', () => {
+  const samples = ['Inline $a^2$', '$$\\frac{1}', '```tex\n'+block+'\n```'];
+  const before = samples.map(s => md(s).render(80));
+  const fallback = md(block).render(80);
+  setCapabilities({ ...original, images: 'kitty' });
+  let lookups = 0;
+  dispose = installLatex({ theme: () => { lookups++; return current(); }, redraw() {} });
+  expect(samples.map(s => md(s).render(80))).toEqual(before);
+  new Markdown(block, 0, 0, theme, undefined, { renderLatex: false }).render(80);
+  setCapabilities({ ...original, images: null });
+  expect(md(block).render(80)).toEqual(fallback);
+  expect(lookups).toBe(0);
+});
+
+test('an invalid formula stays as text and the next equation renders on iTerm2', async () => {
+  const bad = '$$\\notACommand{1}$$';
+  const fallback = md(bad).render(80);
+  setCapabilities({ ...original, images: 'iterm2' });
+  const done = Promise.withResolvers<void>();
+  dispose = installLatex({ theme: current, redraw: () => done.resolve() });
+  const invalid = md(bad);
+  const valid = md(block);
+  invalid.render(80);
+  valid.render(80);
+  await done.promise;
+  expect(invalid.render(80)).toEqual(fallback);
+  expect(valid.render(80).some(row => row.includes('1337;File='))).toBe(true);
+}, 10000);

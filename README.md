@@ -12,6 +12,7 @@ Extra commands and shortcuts for [Pi](https://pi.dev).
 - [`/plugins`](#toggle-plugins) turns installed Pi extensions on and off.
 - The editor shows `Working for 12s (esc to interrupt)` while Pi runs. Disable it with `/qol off working-timer`.
 - [Response statistics](docs/reference.md#response-statistics) under each reply.
+- [LaTeX](#latex) typesets display equations in terminals that support images.
 - [Code block cards](#code-blocks) with line numbers and a Copy button.
 - [`/statusline`](#customise-the-status-line) sets the footer layout and colours.
 - [`/continue`](#continue-interrupted-work) resumes an interrupted reply.
@@ -145,6 +146,20 @@ Run `/plugins`.
 - Escape discards changes.
 
 See the [plugin reference](docs/plugins.md).
+
+## LaTeX
+
+Put display math on its own lines between `$$` and `$$` or `\[` and `\]`. For example,
+
+```tex
+$$
+\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}
+$$
+```
+
+Pi shows text first. Once the equation is complete, MathJax and resvg render it locally as a transparent image. No TeX installation is required. With code block cards enabled in fullscreen Pi, **Copy** copies the LaTeX inside the delimiters.
+
+Inline math stays as text. Pi also keeps its text rendering for unsupported formulas, narrow panes, and terminals without Kitty or iTerm2 graphics. Enable images in Pi and run `/reload` if needed. Use `/qol off latex` to disable typesetting.
 
 ## Code blocks
 

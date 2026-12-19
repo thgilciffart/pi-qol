@@ -357,7 +357,7 @@ describe('/qol on, off, and reset', () => {
     const h = await harness();
     try {
       await h.run('off domain:display');
-      expect((await h.readConfig()).config).toEqual({ version: 1, features: { preview: false, 'status-line': false, 'code-blocks': false, metrics: false, 'working-timer': false } });
+      expect((await h.readConfig()).config).toEqual({ version: 1, features: { preview: false, 'status-line': false, 'code-blocks': false, metrics: false, 'working-timer': false, latex: false } });
       expect(h.session.notifications.at(-1)!.message).toBe('Display domain off.');
       await h.run('on domain:display');
       expect((await h.readConfig()).config).toEqual(defaultQolConfig());

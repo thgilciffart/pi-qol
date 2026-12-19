@@ -1,3 +1,4 @@
+import { setBlockRenderer } from './markdown.ts';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import * as PiTui from '@earendil-works/pi-tui';
 import { Markdown, stripTerminalSequences, visibleWidth, wrapTextWithAnsi } from '@earendil-works/pi-tui';
@@ -297,7 +298,7 @@ function renderCard(code: string, label: string, width: number, style: CodeBlock
 const COPY_LABEL = '⧉ Copy';
 
 /** Fullscreen Pi resolves this link on click. */
-function copyButton(url: string, color?: Colorize): string {
+export function copyButton(url: string, color?: Colorize): string {
   const text = color ? color('muted', COPY_LABEL) : COPY_LABEL;
   return `\x1b]8;;${url}\x07${text}\x1b]8;;\x07`;
 }
@@ -344,42 +345,14 @@ export function cardBackground(bodyAnsi: string): CodeBlockBackground {
   return { body: bodyAnsi, header: `\x1b[48;2;${shift(r)};${shift(g)};${shift(b)}m` };
 }
 
-const ORIGINAL = Symbol.for('pi-qol.code-blocks.originalRenderToken');
-
-type RenderToken = (this: any, token: any, width: number, nextTokenType?: string, styleContext?: unknown) => string[];
-type PatchablePrototype = { renderToken: RenderToken; [ORIGINAL]?: RenderToken };
-
-function prototypeOf(target: unknown): PatchablePrototype | undefined {
-  const proto = (target as { prototype?: PatchablePrototype } | undefined)?.prototype;
-  return proto && typeof proto.renderToken === 'function' ? proto : undefined;
-}
-
 export function installCodeBlocks(MarkdownClass: unknown, getStyle: () => Omit<CodeBlockStyle, 'theme'>): boolean {
-  const proto = prototypeOf(MarkdownClass);
-  if (!proto) return false;
-  const original = proto[ORIGINAL] ?? proto.renderToken;
-  proto[ORIGINAL] = original;
-  proto.renderToken = function renderToken(token, width, nextTokenType, styleContext) {
-    if (token?.type !== 'code' || typeof token.text !== 'string' || !this.theme) {
-      return original.call(this, token, width, nextTokenType, styleContext);
-    }
-    try {
-      const lines = renderCodeBlock(token.text, token.lang, width, { ...getStyle(), theme: this.theme });
-      if (nextTokenType && nextTokenType !== 'space') lines.push('');
-      return lines;
-    } catch {
-      return original.call(this, token, width, nextTokenType, styleContext);
-    }
-  };
-  return true;
+  return setBlockRenderer(MarkdownClass, 'code', function (token, width) {
+    if (token.type === 'code' && this.theme) return renderCodeBlock(token.text, token.lang, width, { ...getStyle(), theme: this.theme });
+  });
 }
 
 export function uninstallCodeBlocks(MarkdownClass: unknown): void {
-  const proto = prototypeOf(MarkdownClass);
-  const original = proto?.[ORIGINAL];
-  if (!proto || !original) return;
-  proto.renderToken = original;
-  delete proto[ORIGINAL];
+  setBlockRenderer(MarkdownClass, 'code');
 }
 
 interface CopyRow { skip: boolean; spaces?: number }

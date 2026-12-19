@@ -38,13 +38,13 @@ Saving reloads Pi. If Pi is busy, run `/reload` yourself later.
 | Up, Down | Select a row. |
 | Home, End | First or last row. |
 | Page Up, Page Down | Move one page. |
-| Space | Toggle a feature. |
-| Enter | Toggle a feature, or open a settings row. |
+| Space, Enter | Toggle a feature. |
+| Ctrl+E | Edit the selected feature’s settings when marked `^E`. |
 | `s`, Ctrl+S | Save. |
 | Escape | Close. Press it again to discard unsaved changes. |
 | Ctrl+C | Discard changes and close. |
 
-Settings rows open the editors for automatic naming, autocomplete, the status line, response metrics, and plugins. Those editors save on their own. A settings row only works when its feature is loaded.
+Feature settings save independently. Turn a disabled feature on and save to load its editor.
 
 ## Storage
 

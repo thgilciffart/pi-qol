@@ -17,10 +17,6 @@ export type QolEditorResult =
   | { kind: 'cancel' }
   | { kind: 'edit'; feature: QolFeatureEntry; selection: { tab: number; cursor: number } };
 
-type Row =
-  | { kind: 'feature'; feature: QolFeatureEntry }
-  | { kind: 'settings'; feature: QolFeatureEntry };
-
 const MAX_VISIBLE_ROWS = 10;
 
 export class QolEditor implements Component {
@@ -45,13 +41,8 @@ export class QolEditor implements Component {
     this.cursor = options.selection?.cursor ?? 0;
   }
 
-  private rows(): Row[] {
-    const rows: Row[] = [];
-    for (const feature of featuresForDomain(DOMAINS[this.tab]!.id)) {
-      rows.push({ kind: 'feature', feature });
-      if (feature.settingsCommand) rows.push({ kind: 'settings', feature });
-    }
-    return rows;
+  private rows() {
+    return featuresForDomain(DOMAINS[this.tab]!.id);
   }
 
   private get dirty(): boolean { return JSON.stringify(this.draft) !== this.initial; }
@@ -69,23 +60,13 @@ export class QolEditor implements Component {
     this.cursor = 0;
   }
 
-  private toggle(row: Row | undefined): void {
-    if (!row) return;
-    if (row.kind !== 'feature') {
-      this.say('Press Enter to open settings.');
+  private edit(feature: QolFeatureEntry | undefined): void {
+    if (!feature?.settingsCommand) return;
+    if (!this.options.settingsAvailable(feature)) {
+      this.say(`${feature.label} settings open after you turn it on and save.`, 'warning');
       return;
     }
-    this.draft[row.feature.id] = !this.draft[row.feature.id];
-  }
-
-  private edit(row: Row | undefined): void {
-    if (!row) return;
-    if (row.kind === 'feature') { this.toggle(row); return; }
-    if (!this.options.settingsAvailable(row.feature)) {
-      this.say(`${row.feature.label} settings open after you turn it on and save.`, 'warning');
-      return;
-    }
-    this.finish({ kind: 'edit', feature: row.feature, selection: { tab: this.tab, cursor: this.cursor } });
+    this.finish({ kind: 'edit', feature, selection: { tab: this.tab, cursor: this.cursor } });
   }
 
   handleInput(data: string): void {
@@ -114,8 +95,10 @@ export class QolEditor implements Component {
     else if (matchesKey(data, Key.end)) this.cursor = rows.length - 1;
     else if (matchesKey(data, Key.pageUp)) this.cursor = Math.max(0, this.cursor - this.pageSize);
     else if (matchesKey(data, Key.pageDown)) this.cursor = Math.min(rows.length - 1, this.cursor + this.pageSize);
-    else if (matchesKey(data, Key.space) || printable === ' ') this.toggle(rows[this.cursor]);
-    else if (matchesKey(data, Key.enter)) this.edit(rows[this.cursor]);
+    else if (matchesKey(data, Key.space) || printable === ' ' || matchesKey(data, Key.enter)) {
+      const feature = rows[this.cursor];
+      if (feature) this.draft[feature.id] = !this.draft[feature.id];
+    } else if (matchesKey(data, Key.ctrl('e'))) this.edit(rows[this.cursor]);
     else if (printable === 's' || matchesKey(data, Key.ctrl('s'))) { this.finish({ kind: 'save', features: { ...this.draft } }); return; }
     else return;
     this.tui.requestRender();
@@ -137,21 +120,16 @@ export class QolEditor implements Component {
     return visibleWidth(bar) <= width ? bar : `${tabs[this.tab]} ${t.fg('muted', 'Tab / ⇧Tab')}`;
   }
 
-  private rowLine(row: Row, selected: boolean): string {
+  private rowLine(feature: QolFeatureEntry, selected: boolean): string {
     const t = this.theme;
     const pointer = selected ? t.fg('accent', '❯ ') : '  ';
-    if (row.kind === 'settings') {
-      const available = this.options.settingsAvailable(row.feature);
-      const label = `  ⚙ ${row.feature.label} settings…`;
-      const detail = available ? `Enter opens /${row.feature.settingsCommand}` : 'turn on and save to use';
-      const text = available ? (selected ? t.bold(label) : label) : t.fg('muted', label);
-      return `${pointer}${text}${t.fg('dim', `  ${detail}`)}`;
-    }
-    const enabled = this.draft[row.feature.id];
+    const editable = feature.settingsCommand && this.options.settingsAvailable(feature);
+    const marker = editable ? t.fg(selected ? 'accent' : 'muted', ' ^E') : '';
+    const enabled = this.draft[feature.id];
     const box = enabled ? t.fg('success', '[x]') : t.fg('muted', '[ ]');
-    const name = row.feature.label;
+    const name = feature.label;
     const nameText = selected ? t.bold(name) : enabled ? name : t.fg('muted', name);
-    return `${pointer}${box} ${nameText}${t.fg('dim', `  ${row.feature.provides}`)}`;
+    return `${pointer}${box} ${nameText}${marker}${t.fg('dim', `  ${feature.provides}`)}`;
   }
 
   render(width: number): string[] {
@@ -172,7 +150,7 @@ export class QolEditor implements Component {
     add(this.tabBar(inner));
     add();
 
-    const hint = keyHints(t, [['Tab', 'domain'], ['⇧Tab', 'back'], ['↑↓', 'select'], ['Space', 'toggle'], ['Enter', 'edit'], ['s', 'save'], ['Esc', 'cancel']], inner);
+    const hint = keyHints(t, [['Tab', 'domain'], ['⇧Tab', 'back'], ['↑↓', 'select'], ['Space', 'toggle'], ['^E', 'edit'], ['s', 'save'], ['Esc', 'cancel']], inner);
     const height = this.tui.terminal ? Math.max(1, this.tui.terminal.rows - 5) : Infinity;
     const reserved = 4 + Number(Boolean(this.notice)) + Number(Boolean(this.options.loadError));
     this.pageSize = Math.max(1, Math.min(MAX_VISIBLE_ROWS, height - lines.length - reserved));

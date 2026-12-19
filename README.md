@@ -19,7 +19,7 @@ Extra commands and shortcuts for [Pi](https://pi.dev).
 - [Alt+, and Alt+.](#change-the-thinking-level) change the thinking level.
 - [`/ephemeral`](#start-an-ephemeral-chat) starts a chat that is not saved.
 - [Ctrl+F and `/find`](#search-the-session) search the current session.
-- [Ctrl+D in `/tree`](#trim-the-session) cuts part of the session tree.
+- [Alt+T in `/tree`](#trim-the-session) cuts part of the session tree.
 - [Sidebar](#sidebar) opens files and side chats in tabs beside the chat.
 - [`/open`](#open-a-thread) switches to a saved thread.
 - [`/delete` and `/delete-threads`](#delete-threads) delete saved threads.
@@ -52,7 +52,7 @@ Run `/qol`. All features except autocomplete start on.
 
 - Tab and Shift+Tab switch tabs.
 - Up and Down select a row.
-- Space or Enter toggles a feature or opens its settings.
+- Space or Enter toggles a feature. Ctrl+E opens settings for features marked `^E`.
 - `s` or Ctrl+S saves and reloads Pi.
 - Escape cancels.
 
@@ -231,10 +231,10 @@ Pi warns at startup that Ctrl+F is also the editor's cursor-right key. To stop t
 ## Trim the session
 
 1. Run `/tree` and select a point.
-2. Press Ctrl+D.
+2. Press Alt+T.
 3. Choose **Cut after this point** or **Cut this point and after**.
 
-In `/tree`, Ctrl+D no longer resets the filter. Ctrl+O still cycles filters.
+Ctrl+D resets the tree filter. Ctrl+O cycles filters.
 
 If you cut a side branch, the tree has no branch there.
 

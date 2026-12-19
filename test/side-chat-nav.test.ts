@@ -13,7 +13,7 @@ import { setTreeKeyHook } from '../src/trim.ts';
 initTheme('dark', false);
 const theme = { fg: (_color: string, text: string) => text, bg: (_color: string, text: string) => text, bold: (text: string) => text } as Theme;
 const plain = (rows: string[]) => rows.map(stripTerminalSequences);
-const ESC = '\x1b', UP = '\x1b[A', DOWN = '\x1b[B', ENTER = '\r', CTRL_D = '\x04', CTRL_F = '\x06';
+const ESC = '\x1b', UP = '\x1b[A', DOWN = '\x1b[B', ENTER = '\r', ALT_T = '\x1bt', CTRL_F = '\x06';
 const tick = (ms = 20) => new Promise(resolve => setTimeout(resolve, ms));
 const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 
@@ -209,18 +209,20 @@ test('/tree opens Pi\'s tree inside the side chat; Esc closes it and Enter moves
   expect(empty).not.toContain('main question');
 });
 
-test('Ctrl+D in the side chat tree trims the side chat, never the main chat', async () => {
+test('Alt+T in the side chat tree trims the side chat, never the main chat', async () => {
   const session = await sideChat();
   const tab = chatTab(session);
   await converse(tab, session, 'keep me', 'cut me');
   const mainHookCalls: string[] = [];
-  setTreeKeyHook((_selector, data) => { if (data === CTRL_D) mainHookCalls.push(data); return false; });
+  setTreeKeyHook((_selector, data) => { if (data === ALT_T) mainHookCalls.push(data); return false; });
   try {
     await tab.send('/tree');
+    tab.handleInput('\x04');
+    expect(tab.isConfirmingTrim).toBe(false);
     // Select the first answer (leaf is the last answer; up twice lands on it).
     tab.handleInput(UP);
     tab.handleInput(UP);
-    tab.handleInput(CTRL_D);
+    tab.handleInput(ALT_T);
     expect(tab.isConfirmingTrim).toBe(true);
     const prompt = plain(tab.render(70, 20, theme)).join('\n');
     expect(prompt).toContain('Trim at assistant: answer: keep me');
@@ -229,7 +231,7 @@ test('Ctrl+D in the side chat tree trims the side chat, never the main chat', as
     tab.handleInput(ESC);
     expect(tab.isConfirmingTrim).toBe(false);
     expect(tab.isTreeOpen).toBe(true);
-    tab.handleInput(CTRL_D);
+    tab.handleInput(ALT_T);
     tab.handleInput(ENTER);
     await tick(50);
     expect(tab.isTreeOpen).toBe(false);
@@ -245,7 +247,7 @@ test('Ctrl+D in the side chat tree trims the side chat, never the main chat', as
     for (let i = 0; i < 5; i++) tab.handleInput(UP);
     const selector = (tab.panel as ComponentPanel).component as unknown as { getTreeList(): { getSelectedNode(): { entry: { type: string } } } };
     expect(selector.getTreeList().getSelectedNode()?.entry.type).toBe('message');
-    tab.handleInput(CTRL_D);
+    tab.handleInput(ALT_T);
     const options = plain(tab.render(70, 20, theme)).join('\n');
     expect(options).toContain('Cut this point and after');
   } finally {

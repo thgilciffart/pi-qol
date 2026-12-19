@@ -6,7 +6,7 @@ import type { ExtensionAPI, ExtensionCommandContext } from '@earendil-works/pi-c
 import { matchesKey } from '@earendil-works/pi-tui';
 import { errorMessage } from './shared.ts';
 
-// A Pi version without TreeSelectorComponent disables the Ctrl+D key instead of failing to load.
+// A Pi version without TreeSelectorComponent disables the Alt+T key instead of failing to load.
 const agent: Partial<typeof PiAgent> = PiAgent;
 
 export interface TrimEntry {
@@ -113,10 +113,13 @@ export function setTreeKeyHook(hook: TreeKeyHook | undefined): boolean {
   return true;
 }
 
-/** Ctrl+D in /tree closes the tree and runs `/trim <selected id>`. */
+export function isTrimKey(selector: object, data: string): boolean {
+  return matchesKey(data, 'alt+t') && !('labelInput' in selector && selector.labelInput);
+}
+
 function trimKey(pi: ExtensionAPI): TreeKeyHook {
   return (selector, data) => {
-    if (!matchesKey(data, 'ctrl+d') || (selector as unknown as { labelInput?: unknown }).labelInput) return false;
+    if (!isTrimKey(selector, data)) return false;
     const list = selector.getTreeList();
     const id = list.getSelectedNode()?.entry.id;
     if (!id) return true;
@@ -206,10 +209,10 @@ export default function trim(pi: ExtensionAPI): void {
   pi.on('session_start', () => { setTreeKeyHook(trimKey(pi)); });
   pi.on('session_shutdown', () => { setTreeKeyHook(undefined); });
   pi.registerCommand('trim', {
-    description: 'Cut at a tree point (Ctrl+D in /tree)',
+    description: 'Cut at a tree point (Alt+T in /tree)',
     handler: async (args, ctx) => {
       const id = args.trim();
-      if (!id) { ctx.ui.notify('Open /tree, select a point, and press Ctrl+D.', 'info'); return; }
+      if (!id) { ctx.ui.notify('Open /tree, select a point, and press Alt+T.', 'info'); return; }
       if (!ctx.hasUI) { ctx.ui.notify('Trim needs the terminal UI.', 'error'); return; }
       const manager = managerInternals(ctx.sessionManager);
       if (!manager) { ctx.ui.notify('This Pi version does not support trimming.', 'error'); return; }

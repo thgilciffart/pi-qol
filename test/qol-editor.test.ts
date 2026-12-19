@@ -12,6 +12,7 @@ const UP = '\x1b[A';
 const DOWN = '\x1b[B';
 const LEFT = '\x1b[D';
 const RIGHT = '\x1b[C';
+const CTRL_E = '\x05';
 const CTRL_C = '\x03';
 const CTRL_S = '\x13';
 
@@ -48,7 +49,7 @@ function mount(options: {
 }
 
 describe('qol editor layout', () => {
-  test('shows the title, tabs, feature rows, settings rows, and key hints', () => {
+  test('shows the title, tabs, feature rows, edit markers, and key hints', () => {
     const h = mount();
     const text = h.text();
     expect(text).toContain('pi-qol');
@@ -57,8 +58,8 @@ describe('qol editor layout', () => {
     for (const domain of DOMAINS) expect(text).toContain(domain.label);
     expect(text).toContain('[x] Thread pickers');
     expect(text).toContain('/open, /delete, /delete-threads');
-    expect(text).toContain('⚙ Auto-name settings…');
-    expect(text).toContain('Enter opens /auto-name');
+    expect(text).toContain('[x] Auto-name ^E');
+    expect(text).not.toContain('settings…');
     expect(text).toContain('Tab');
     expect(text).toContain('Space');
     expect(text).toContain('toggle');
@@ -189,30 +190,26 @@ describe('qol editor toggles, edits, saves, and cancels', () => {
     expect((h.result() as { kind: string }).kind).toBe('cancel');
   });
 
-  test('Enter on a settings row asks to edit through the feature handler', () => {
+  test('Ctrl+E edits the selected feature and preserves its position', () => {
     const h = mount();
-    h.press(DOWN, DOWN, ENTER);
-    const result = h.result() as Extract<QolEditorResult, { kind: 'edit' }>;
-    expect(result.kind).toBe('edit');
-    expect(result.feature.id).toBe('auto-name');
-    h.press(' ');
-    expect(h.result()).toBe(result);
+    h.press(DOWN, CTRL_E);
+    expect(h.result()).toMatchObject({ kind: 'edit', feature: { id: 'auto-name' }, selection: { tab: 0, cursor: 1 } });
   });
 
-  test('settings rows for disabled features explain instead of editing', () => {
+  test('unloaded settings explain how to enable editing', () => {
     const h = mount({ settingsAvailable: () => false });
-    expect(h.text()).toContain('turn on and save to use');
-    h.press(DOWN, DOWN, ENTER);
+    expect(h.text()).not.toContain('Auto-name ^E');
+    h.press(DOWN, CTRL_E);
     expect(h.result()).toBe('pending');
-    expect(h.renders()).toBe(3);
     expect(h.text()).toContain('settings open after you turn it on and save');
   });
 
-  test('Space on a settings row points at Enter and the toggle row', () => {
+  test('Ctrl+E leaves features without settings unchanged', () => {
     const h = mount();
-    h.press(DOWN, DOWN, ' ');
+    const before = h.text();
+    h.press(CTRL_E);
     expect(h.result()).toBe('pending');
-    expect(h.text()).toContain('Press Enter to open settings.');
+    expect(h.text()).toBe(before);
   });
 
   test('toggles stay with their domain when switching tabs', () => {
@@ -231,22 +228,17 @@ describe('qol editor toggles, edits, saves, and cancels', () => {
     expect(result.features['auto-name']).toBe(true);
   });
 
-  test('every tab renders its own features and settings rows', () => {
-    const expected: [label: string, settings?: string][] = [];
-    for (const domain of DOMAINS) {
-      for (const feature of featuresForDomain(domain.id)) {
-        expected.push([feature.label, feature.settingsCommand]);
-      }
-    }
+  test('each feature has one row and only editable features have a marker', () => {
     const h = mount();
-    const texts: string[] = [h.text()];
-    h.press(TAB); texts.push(h.text());
-    h.press(TAB); texts.push(h.text());
-    h.press(TAB); texts.push(h.text());
-    const all = texts.join('\n');
-    for (const [label, settings] of expected) {
-      expect(all).toContain(label);
-      if (settings) expect(all).toContain(`Enter opens /${settings}`);
+    for (const domain of DOMAINS) {
+      const rows = h.text().split('\n').filter(line => line.includes('[x]'));
+      const features = featuresForDomain(domain.id);
+      expect(rows).toHaveLength(features.length);
+      for (const [index, feature] of features.entries()) {
+        expect(rows[index]).toContain(feature.label);
+        expect(rows[index]?.includes('^E')).toBe(Boolean(feature.settingsCommand));
+      }
+      h.press(TAB);
     }
   });
 });

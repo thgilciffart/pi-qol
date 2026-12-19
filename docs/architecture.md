@@ -6,7 +6,7 @@
 
 | Feature | Entry point | Other files | Commands and tools |
 | --- | --- | --- | --- |
-| Bundle settings | [`src/qol/index.ts`](../src/qol/index.ts) | `features.ts` lists features and tabs. `config.ts` stores switches. `editor.ts` draws the editor. `registry.ts` lets settings rows reuse feature commands. | `/qol` |
+| Bundle settings | [`src/qol/index.ts`](../src/qol/index.ts) | `features.ts` lists features and tabs. `config.ts` stores switches. `editor.ts` draws the editor. `registry.ts` lets Ctrl+E reuse feature commands. | `/qol` |
 | Goals | [`src/goal/index.ts`](../src/goal/index.ts) | `model.ts` saved data, `state.ts` run state, `commands.ts` parsing, `prompts.ts` agent text, `format.ts` formatting, `ui.ts` editor indicator. | `/goal`, `create_goal`, `get_goal`, `update_goal` |
 | Automatic names | [`src/auto-name.ts`](../src/auto-name.ts) | [`model-picker.ts`](../src/model-picker.ts) wraps Pi's model picker. | `/auto-name` |
 | Autocomplete | [`src/autocomplete.ts`](../src/autocomplete.ts) | Shares the editor with goals and the model picker with automatic naming. | `/autocomplete` |
@@ -14,7 +14,7 @@
 | Thread picker | [`src/threads.ts`](../src/threads.ts) | [`thread-picker.ts`](../src/thread-picker.ts) is the list. [`thread-transcript.ts`](../src/thread-transcript.ts) is the read-only viewer with search. [`threads/search.ts`](../src/threads/search.ts) picks searchable fields. | `/open`, `/delete`, `/delete-threads` |
 | Search | [`src/navigator.ts`](../src/navigator.ts) | Shows the current branch in the viewer from `thread-transcript.ts`. | `/find`, Ctrl+F |
 | Sidebar | [`src/sidebar/index.ts`](../src/sidebar/index.ts) | `sidebar.ts` draws the tab bar and collapse chevron. `file-tab.ts`, `chat-tab.ts`, and `launcher-tab.ts` implement tabs. `chat-commands.ts` handles side-chat slash commands (`/send`, `/model`, `/thinking`, etc.) and `!bash`. `bridge.ts` provides `read_side_chat` and `@side:` mentions. `scroll-body.ts` handles scrolling, selection, and OSC-8 links. `side-chat.ts` forks/archives sessions and exposes `read_main_thread` & `send_to_main_thread`. | `/preview`, `/side`, `read_side_chat`, Ctrl+Alt+B, Ctrl+`/`, link clicks |
-| Trim | [`src/trim.ts`](../src/trim.ts) | `planTrim` and `applyTrim` work out what to cut. `trimSession` backs up and rewrites the session through Pi's private `SessionManager` fields. `setTreeKeyHook` wraps Pi's tree picker so Ctrl+D runs `/trim <id>`. | Ctrl+D in `/tree` |
+| Trim | [`src/trim.ts`](../src/trim.ts) | `planTrim` and `applyTrim` work out what to cut. `trimSession` backs up and rewrites the session through Pi's private `SessionManager` fields. `setTreeKeyHook` wraps Pi's tree picker so Alt+T runs `/trim <id>`. | Alt+T in `/tree` |
 | Ephemeral chats | [`src/ephemeral.ts`](../src/ephemeral.ts) | Sets Pi's private session fields so history stays in memory. `saveSessionToDisk` writes it to a file for `/save`. | `/ephemeral`, `/save`, Alt+P |
 | LaTeX | [`src/latex.ts`](../src/latex.ts) | `markdown.ts` shares the block renderer with code cards. `latex-worker.mjs` typesets equations off the UI thread. | None |
 | Working timer | [`src/working-timer.ts`](../src/working-timer.ts) | Updates Pi’s working message once per second. | None |

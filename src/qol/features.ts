@@ -20,7 +20,7 @@ export const FEATURES = [
   { id: 'threads', domain: 'threads', label: 'Thread pickers', provides: '/open, /delete, /delete-threads' },
   { id: 'auto-name', domain: 'threads', label: 'Auto-name', provides: 'Names new threads', settingsCommand: 'auto-name' },
   { id: 'navigator', domain: 'threads', label: 'Search', provides: 'Ctrl+F, /find' },
-  { id: 'trim', domain: 'threads', label: 'Trim', provides: 'Ctrl+D in /tree' },
+  { id: 'trim', domain: 'threads', label: 'Trim', provides: 'Alt+T in /tree' },
   { id: 'ephemeral', domain: 'threads', label: 'Ephemeral chats', provides: '/ephemeral, Alt+P, /save' },
   { id: 'goal', domain: 'agent', label: 'Goals', provides: '/goal and goal tools' },
   { id: 'continue', domain: 'agent', label: 'Continue', provides: '/continue, Ctrl+Alt+C' },

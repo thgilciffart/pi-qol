@@ -2,7 +2,8 @@ import { test, expect } from 'bun:test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { initTheme, SessionManager, TreeSelectorComponent } from '@earendil-works/pi-coding-agent';
+import { getKeybindings, setKeybindings } from '@earendil-works/pi-tui';
+import { getPackageDir, initTheme, SessionManager, TreeSelectorComponent } from '@earendil-works/pi-coding-agent';
 import trim, { applyTrim, planTrim, setTreeKeyHook, trimSession, type TrimEntry } from '../src/trim.ts';
 
 const user = (text: string) => ({ role: 'user' as const, content: text, timestamp: 0 });
@@ -99,7 +100,7 @@ test('cutting after a point with no children removes nothing', () => {
   expect(plan.removed.size).toBe(0);
 });
 
-test('Ctrl+D in /tree closes the tree and runs /trim for the selected entry', async () => {
+test('Alt+T in /tree closes the tree and runs /trim for the selected entry', async () => {
   initTheme('dark', false);
   const { dir, manager, ids } = await branched();
   const handlers = new Map<string, () => void>();
@@ -109,20 +110,31 @@ test('Ctrl+D in /tree closes the tree and runs /trim for the selected entry', as
     registerCommand() {},
     sendUserMessage: (...args: unknown[]) => { sent.push(args); },
   } as never;
+  const previous = getKeybindings();
+  const { KeybindingsManager } = await import(join(getPackageDir(), 'dist/core/keybindings.js'));
   try {
+    setKeybindings(new KeybindingsManager());
     trim(pi);
     handlers.get('session_start')!();
     let cancelled = 0, selected = 0;
     const tree = new TreeSelectorComponent(manager.getTree(), manager.getLeafId(), 40, () => { selected++; }, () => { cancelled++; });
+    const original = tree.render(120);
+    tree.handleInput('\x14');
+    expect(tree.render(120)).not.toEqual(original);
     tree.handleInput('\x04');
+    expect(tree.render(120)).toEqual(original);
+    expect(cancelled).toBe(0);
+    expect(sent).toEqual([]);
+    tree.handleInput('\x1bt');
     expect(cancelled).toBe(1);
     expect(sent).toEqual([[`/trim ${ids.b2r}`, { expandPromptTemplates: true }]]);
     tree.handleInput('\r');
     expect(selected).toBe(1);
     handlers.get('session_shutdown')!();
-    tree.handleInput('\x04');
+    tree.handleInput('\x1bt');
     expect(sent).toHaveLength(1);
   } finally {
+    setKeybindings(previous);
     setTreeKeyHook(undefined);
     await rm(dir, { recursive: true, force: true });
   }

@@ -7,7 +7,7 @@ import { defaultConfig, type StatusLineConfig } from '../status-line/config.ts';
 import { computeUsage } from '../status-line/data.ts';
 import { renderStatusLine, type StatusSnapshot } from '../status-line/render.ts';
 import { ItemRenderer, transcriptFromEntries, type Transcript, type TranscriptItem, type TranscriptSpot } from '../thread-transcript.ts';
-import { planTrim, trimSession, type TrimEntry, type TrimMode } from '../trim.ts';
+import { isTrimKey, planTrim, trimSession, type TrimEntry, type TrimMode } from '../trim.ts';
 import { buildSideAutocomplete, handleSideCommand } from './chat-commands.ts';
 import { ScrollBody } from './scroll-body.ts';
 import { archiveSideChat, discardIfEmpty, SIDE_CHAT_ENTRY, sideEntries, type MainSendMode, type MainSendResult } from './side-chat.ts';
@@ -501,10 +501,10 @@ export class ChatTab implements SidebarTab {
     };
     const list = selector.getTreeList() as unknown as { maxVisibleLines: number };
     panel = new ComponentPanel('tree', selector, {
-      hints: [['enter', 'go'], ['^d', 'trim'], ['esc', 'back to chat']],
-      // Handled here so pi-qol's main-chat Ctrl+D hook (which trims the main session) never sees this tree.
+      hints: [['enter', 'go'], ['alt+t', 'trim'], ['esc', 'back to chat']],
+      // Handled here so pi-qol's main-chat Alt+T hook (which trims the main session) never sees this tree.
       intercept: data => {
-        if (!matchesKey(data, 'ctrl+d') || (selector as unknown as { labelInput?: unknown }).labelInput) {
+        if (!isTrimKey(selector, data)) {
           this.notice = undefined;
           return false;
         }
@@ -547,7 +547,7 @@ export class ChatTab implements SidebarTab {
     this.options.requestRender();
   }
 
-  /** Ctrl+D in the tree: ask how to cut this side chat at the selected point. The start marker always stays. */
+  /** Alt+T in the tree: ask how to cut this side chat at the selected point. The start marker always stays. */
   private startTrim(selector: TreeSelector): void {
     const id = selector.getTreeList().getSelectedNode()?.entry.id;
     if (!id) return;

@@ -231,7 +231,7 @@ describe('selective registration at extension load', () => {
     } finally { await rm(dir, { recursive: true, force: true }); }
   });
 
-  test('turning on autocomplete registers the command used by its settings row', async () => {
+  test('turning on autocomplete registers the command used by Ctrl+E', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'pi-qol-load-'));
     try {
       const configPath = join(dir, 'qol.json');
@@ -443,14 +443,13 @@ describe('/qol settings editor through the command', () => {
         component.handleInput(' '); // Turn off thread management in the draft.
         for (let i = 0; i < 3; i++) component.handleInput('\t');
         component.handleInput('\x1b[B'); // Plugins.
-        component.handleInput('\x1b[B'); // Plugin settings.
-        component.handleInput('\r');
+        component.handleInput('\x05');
       });
       session.customActions.push(component => {
         expect(session.reloads()).toBe(0);
         const frame = component.render(120).map(strip).join('\n');
         expect(frame).toContain('Unsaved changes');
-        expect(frame.split('\n').find((line: string) => line.includes('❯'))).toContain('Plugin manager settings');
+        expect(frame.split('\n').find((line: string) => line.includes('❯'))).toContain('Plugin manager ^E');
         component.handleInput('s');
       });
       await host.commands.get('qol').handler('', session.ctx);
@@ -472,8 +471,7 @@ describe('/qol settings editor through the command', () => {
         component.handleInput(' ');
         for (let i = 0; i < 3; i++) component.handleInput('\t');
         component.handleInput('\x1b[B');
-        component.handleInput('\x1b[B');
-        component.handleInput('\r');
+        component.handleInput('\x05');
       });
       session.customActions.push(component => {
         component.handleInput('\x1b');
@@ -521,11 +519,9 @@ describe('/qol settings editor through the command', () => {
       const calls: string[] = [];
       registry.add('auto-name', 'auto-name', { handler: async args => { calls.push(args); } });
       qolCommand(host.pi, { configPath, registry });
-      // Threads tab rows: Thread pickers, Auto-name, ⚙ settings, Ephemeral chats.
       session.customActions.push(component => {
         component.handleInput('\x1b[B');
-        component.handleInput('\x1b[B');
-        component.handleInput('\r');
+        component.handleInput('\x05');
       });
       session.customActions.push(component => component.handleInput('\x1b'));
       await host.commands.get('qol').handler('', session.ctx);
@@ -545,8 +541,7 @@ describe('/qol settings editor through the command', () => {
       qolCommand(host.pi, { configPath, registry: createCommandRegistry() });
       session.customActions.push(component => {
         component.handleInput('\x1b[B');
-        component.handleInput('\x1b[B');
-        component.handleInput('\r');
+        component.handleInput('\x05');
         rendered.push(component.render(100).map(strip).join('\n'));
         component.handleInput('\x1b');
       });

@@ -161,7 +161,7 @@ Pi shows text first. Once the equation is complete, MathJax and resvg render it 
 
 Use `/latex` or press Ctrl+E on LaTeX in `/qol` to set display size (75%, 100%, 125%, or 150%), display background (transparent or theme), inline math (Typeset, Compact, or Unicode), and inline height (Auto, 1, 2, or 3 rows). The defaults are 100%, transparent, Typeset, and Auto. Compact constrains inline equations to one row.
 
-Inline math such as `$x^2$`, `\(\alpha + \beta\)`, fractions, and limits is typeset with MathJax on Kitty graphics terminals. Auto height adds room for them only when needed; fixed heights reserve 1 to 3 rows. Surrounding prose remains text, and equations wrap as whole units. Unicode keeps the styled text renderer. Unsupported formulas, narrow panes, and other terminals fall back to text. Enable images in Pi and run `/reload` if needed. Use `/qol off latex` to disable typesetting.
+Inline math such as `$x^2$`, `\(\alpha + \beta\)`, fractions, and limits is typeset with MathJax on Kitty graphics terminals. Fractions and limits use display size for readability. Auto height adds room for them only when needed; fixed heights reserve 1 to 3 rows. Surrounding prose remains text, and equations wrap as whole units. Unicode keeps the styled text renderer. Unsupported formulas, narrow panes, and other terminals fall back to text. Enable images in Pi and run `/reload` if needed. Use `/qol off latex` to disable typesetting.
 
 ## Code blocks
 

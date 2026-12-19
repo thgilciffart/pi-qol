@@ -13,7 +13,7 @@ RegisterHTMLHandler(adaptor);
 const invalidTex = Symbol('invalid TeX');
 const output = new SVG({ fontCache: 'none', linebreaks: { inline: false } });
 const baselineRatio = 0.73;
-const targetEmRatio = 1.05;
+const targetEmRatio = 0.8;
 const supersample = 3;
 
 function convert(source, display) {
@@ -113,7 +113,7 @@ function chooseLayout(shape, rowsSetting, cellWidthPx, cellHeightPx) {
 }
 
 async function typesetInline(source, color, rowsSetting, cellWidthPx, cellHeightPx) {
-  const root = await convert(source, false);
+  const root = await convert(`\\displaystyle ${source}`, false);
   const node = svgNode(root);
   if (!node) return null;
   const shape = metrics(node);

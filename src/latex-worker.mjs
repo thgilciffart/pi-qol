@@ -56,16 +56,18 @@ async function typesetDisplay(source, color, background) {
   const height = Math.ceil(ex('height') * 18);
   if (!(width > 0 && height > 0 && width <= 4096 && height <= 2048 && width * height <= 4000000)) return null;
   const padding = background ? 12 : 0;
-  adaptor.setAttribute(node, 'width', String(width));
-  adaptor.setAttribute(node, 'height', String(height));
+  adaptor.setAttribute(node, 'width', String(width * supersample));
+  adaptor.setAttribute(node, 'height', String(height * supersample));
   if (background) {
     const svg = svgMarkup(node).replaceAll('currentColor', color);
     if (svg.length > 2_000_000 || svg.includes('<text')) return null;
-    const canvas = `<svg xmlns="http://www.w3.org/2000/svg" width="${width + padding * 2}" height="${height + padding * 2}"><g transform="translate(${padding} ${padding})">${svg}</g></svg>`;
+    const scaledPadding = padding * supersample;
+    const canvas = `<svg xmlns="http://www.w3.org/2000/svg" width="${(width + padding * 2) * supersample}" height="${(height + padding * 2) * supersample}"><g transform="translate(${scaledPadding} ${scaledPadding})">${svg}</g></svg>`;
     const image = new Resvg(canvas, { background, font: { loadSystemFonts: false } }).render();
-    return image.asPng().toString('base64');
+    return { png: image.asPng().toString('base64'), widthPx: width, heightPx: height };
   }
-  return renderPng(node, color);
+  const png = renderPng(node, color);
+  return png ? { png, widthPx: width, heightPx: height } : null;
 }
 
 function metrics(node) {

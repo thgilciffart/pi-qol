@@ -29,9 +29,13 @@ function isRenderPrototype(value: unknown): value is RenderPrototype {
 }
 
 function parseDisplayResult(reply: unknown): Formula | null {
-  if (typeof reply !== 'string') return null;
-  const dimensions = getPngDimensions(reply);
-  return dimensions ? { png: reply, dimensions } : null;
+  if (typeof reply !== 'object' || reply === null) return null;
+  if (!('png' in reply) || typeof reply.png !== 'string') return null;
+  if (!getPngDimensions(reply.png)) return null;
+  const widthPx = 'widthPx' in reply && typeof reply.widthPx === 'number' ? reply.widthPx : NaN;
+  const heightPx = 'heightPx' in reply && typeof reply.heightPx === 'number' ? reply.heightPx : NaN;
+  if (!(widthPx > 0 && heightPx > 0)) return null;
+  return { png: reply.png, dimensions: { widthPx, heightPx } };
 }
 
 function parseInlineResult(reply: unknown): InlineFormula | null {

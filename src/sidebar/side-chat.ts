@@ -331,7 +331,7 @@ export function createSendToMainTool(
 
 function markerData(manager: Pick<SessionManager, 'getBranch'>): { from?: string | null; parentFile?: string; parentSessionId?: string } {
   const branch = manager.getBranch();
-  const marker = [...branch].reverse().find(entry => entry.type === 'custom' && (entry as { customType?: string }).customType === SIDE_CHAT_ENTRY);
+  const marker = branch.findLast(isSideMarker);
   const data = (marker as { data?: Record<string, unknown> } | undefined)?.data;
   return {
     from: typeof data?.from === 'string' ? data.from : null,
@@ -346,7 +346,7 @@ function isSystemMessageEntry(entry: SessionEntry): entry is SessionEntry & { me
 
 /** The tools the main chat declared to its model when this side chat forked from it. */
 export function forkedToolNames(branch: readonly SessionEntry[]): string[] {
-  const start = branch.findLastIndex(entry => entry.type === 'custom' && (entry as { customType?: string }).customType === SIDE_CHAT_ENTRY);
+  const start = branch.findLastIndex(isSideMarker);
   if (start < 0) return [];
   const tools = new Set<string>();
   for (const entry of branch.slice(0, start)) {
@@ -459,17 +459,24 @@ export async function resumeSideChat(path: string, source: SideChatSource): Prom
   return open(SessionManager.open(path), source);
 }
 
+function isSideMarker(entry: SessionEntry): boolean {
+  return entry.type === 'custom' && entry.customType === SIDE_CHAT_ENTRY;
+}
+
 /** Entries the side chat added: everything after its start marker on the current branch. */
 export function sideEntries(manager: Pick<SessionManager, 'getBranch'>): SessionEntry[] {
   const branch = manager.getBranch();
-  const start = branch.findLastIndex(entry => entry.type === 'custom' && (entry as { customType?: string }).customType === SIDE_CHAT_ENTRY);
+  const start = branch.findLastIndex(isSideMarker);
   return branch.slice(start + 1);
 }
 
 /** Remove a side chat file that never got a message of its own. */
 export async function discardIfEmpty(session: AgentSession): Promise<void> {
   const file = session.sessionManager.getSessionFile();
-  if (!file || sideEntries(session.sessionManager).some(entry => entry.type === 'message')) return;
+  if (!file) return;
+  const entries = session.sessionManager.getEntries();
+  const marker = entries.findLastIndex(isSideMarker);
+  if (marker < 0 || entries.some((entry, index) => index > marker && entry.type === 'message')) return;
   await unlink(file).catch(() => {});
 }
 

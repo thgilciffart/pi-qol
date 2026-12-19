@@ -502,7 +502,6 @@ export class ChatTab implements SidebarTab {
     const list = selector.getTreeList() as unknown as { maxVisibleLines: number };
     panel = new ComponentPanel('tree', selector, {
       hints: [['enter', 'go'], ['alt+t', 'trim'], ['esc', 'back to chat']],
-      // Handled here so pi-qol's main-chat Alt+T hook (which trims the main session) never sees this tree.
       intercept: data => {
         if (!isTrimKey(selector, data)) {
           this.notice = undefined;
@@ -547,7 +546,6 @@ export class ChatTab implements SidebarTab {
     this.options.requestRender();
   }
 
-  /** Alt+T in the tree: ask how to cut this side chat at the selected point. The start marker always stays. */
   private startTrim(selector: TreeSelector): void {
     const id = selector.getTreeList().getSelectedNode()?.entry.id;
     if (!id) return;

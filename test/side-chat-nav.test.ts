@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { initTheme, ModelRuntime, SessionManager, SettingsManager, type AgentSession, type Theme } from '@earendil-works/pi-coding-agent';
@@ -7,7 +7,7 @@ import { createAssistantMessageEventStream } from '@earendil-works/pi-ai';
 import { stripTerminalSequences } from '@earendil-works/pi-tui';
 import { buildSideAutocomplete, handleSideCommand, type CommandHost } from '../src/sidebar/chat-commands.ts';
 import { ChatTab, ChoicePanel, ComponentPanel, DOUBLE_ESCAPE_MS, sideTree, type ChatTabOptions, type SidePanel } from '../src/sidebar/chat-tab.ts';
-import { SIDE_CHAT_ENTRY, sideEntries, startSideChat } from '../src/sidebar/side-chat.ts';
+import { discardIfEmpty, SIDE_CHAT_ENTRY, sideEntries, startSideChat } from '../src/sidebar/side-chat.ts';
 import { setTreeKeyHook } from '../src/trim.ts';
 
 initTheme('dark', false);
@@ -207,6 +207,13 @@ test('/tree opens Pi\'s tree inside the side chat; Esc closes it and Enter moves
   const empty = plain(tab.render(70, 24, theme)).join('\n');
   expect(empty).toContain('This side chat starts from your conversation.');
   expect(empty).not.toContain('main question');
+  const marker = session.sessionManager.getBranch().findLast(entry => entry.type === 'custom' && entry.customType === SIDE_CHAT_ENTRY);
+  if (!marker) throw new Error('Missing side chat marker');
+  session.sessionManager.branch(marker.id);
+  const file = session.sessionManager.getSessionFile();
+  if (!file) throw new Error('Expected a persisted side chat');
+  await discardIfEmpty(session);
+  expect(await readFile(file, 'utf8')).toContain('second question');
 });
 
 test('Alt+T in the side chat tree trims the side chat, never the main chat', async () => {

@@ -10,7 +10,7 @@ Extra commands and shortcuts for [Pi](https://pi.dev).
 - [Automatic thread names](#name-threads) for new chats.
 - [`/goal`](#work-toward-a-goal) keeps the agent working toward an outcome.
 - [`/plugins`](#toggle-plugins) turns installed Pi extensions on and off.
-- The editor shows `Working (12s • esc to interrupt)` while Pi runs. Disable it with `/qol off working-timer`.
+- The editor shows `Working for 12s (esc to interrupt)` while Pi runs. Disable it with `/qol off working-timer`.
 - [Response statistics](docs/reference.md#response-statistics) under each reply.
 - [Code block cards](#code-blocks) with line numbers and a Copy button.
 - [`/statusline`](#customise-the-status-line) sets the footer layout and colours.

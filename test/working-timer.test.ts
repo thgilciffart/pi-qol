@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { formatElapsed } from '../src/shared.ts';
 import workingTimer from '../src/working-timer.ts';
 
 test('the working timer advances, resets between runs and clears on shutdown', async () => {
@@ -12,13 +13,21 @@ test('the working timer advances, resets between runs and clears on shutdown', a
   emit('agent_start', 'rpc');
   expect(messages).toHaveLength(0);
   emit('agent_start');
-  expect(messages[0]).toStartWith('Working (0s');
+  expect(messages[0]).toStartWith('Working for 0s');
   await Bun.sleep(1100);
-  expect(messages.at(-1)).toStartWith('Working (1s');
+  expect(messages.at(-1)).toStartWith('Working for 1s');
   emit('agent_end');
   expect(messages.at(-1)).toBeUndefined();
   emit('agent_start');
-  expect(messages.at(-1)).toStartWith('Working (0s');
+  expect(messages.at(-1)).toStartWith('Working for 0s');
   emit('session_shutdown');
   expect(messages.at(-1)).toBeUndefined();
+});
+
+test('elapsed time uses at most two units', () => {
+  expect(formatElapsed(59_999)).toBe('59s');
+  expect(formatElapsed(60_000)).toBe('1m 0s');
+  expect(formatElapsed(3_599_999)).toBe('59m 59s');
+  expect(formatElapsed(3_600_000)).toBe('1h 0m');
+  expect(formatElapsed(4_503_000)).toBe('1h 15m');
 });

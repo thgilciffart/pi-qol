@@ -8,8 +8,8 @@ export default function workingTimer(pi: ExtensionAPI): void {
     if (!ctx.hasUI || ctx.mode !== 'tui' || timer) return;
     const start = performance.now();
     const key = keyText('app.interrupt').replace(/\bescape\b/g, 'esc');
-    const hint = key ? ` • ${key} to interrupt` : '';
-    const update = () => ctx.ui.setWorkingMessage(`Working (${formatElapsed(performance.now() - start)}${hint})`);
+    const hint = key ? ` (${key} to interrupt)` : '';
+    const update = () => ctx.ui.setWorkingMessage(`Working for ${formatElapsed(performance.now() - start)}${hint}`);
     update();
     timer = setInterval(update, 1000);
     timer.unref();

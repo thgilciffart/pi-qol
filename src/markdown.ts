@@ -45,6 +45,13 @@ export function setBlockRenderer(target: unknown, type: Token['type'], renderer?
 
 type InlineToken = { type: string; text?: string; pending?: boolean };
 type InlineRenderer = (this: Owner, tokens: InlineToken[], style?: unknown) => string;
+export type InlineMathResolver = (source: string, owner: Pick<Markdown, 'invalidate'>) => string | undefined;
+
+let inlineMathResolver: InlineMathResolver | undefined;
+
+export function setInlineMathResolver(resolver?: InlineMathResolver) {
+  inlineMathResolver = resolver;
+}
 
 function hasInlineRenderer(value: unknown): value is { renderInlineTokens: InlineRenderer } {
   return typeof value === 'object' && value !== null && 'renderInlineTokens' in value && typeof value.renderInlineTokens === 'function';
@@ -59,6 +66,8 @@ export function installInlineMath(target: unknown) {
     }
     const styled = tokens.map(token => {
       if (token.type !== 'latex' || token.pending || !token.text) return token;
+      const custom = inlineMathResolver?.(token.text, this);
+      if (custom !== undefined) return { type: 'text', text: custom };
       const text = renderLatex(token.text);
       if (!text || text.includes('\n')) return token;
       return { type: 'em', tokens: [{ type: 'text', text }] };

@@ -12,7 +12,7 @@ Extra commands and shortcuts for [Pi](https://pi.dev).
 - [`/plugins`](#toggle-plugins) turns installed Pi extensions on and off.
 - The editor shows `Working for 12s (esc to interrupt)` while Pi runs. Disable it with `/qol off working-timer`.
 - [Response statistics](docs/reference.md#response-statistics) under each reply.
-- [LaTeX](#latex) styles inline math and typesets display equations in terminals that support images.
+- [LaTeX](#latex) typesets display and inline math in terminals that support images.
 - [Code block cards](#code-blocks) with line numbers and a Copy button.
 - [`/statusline`](#customise-the-status-line) sets the footer layout and colours.
 - [`/continue`](#continue-interrupted-work) resumes an interrupted reply.
@@ -84,7 +84,7 @@ See the [questionnaire reference](docs/questions.md).
 Run `/qol on autocomplete` to enable it. After Pi finishes a reply, a suggested follow-up can appear in dim text in the empty main editor.
 
 - Tab puts the suggestion in your draft. Review or edit it, then press Enter to send.
-- Escape dismisses it. Typing your own message also clears it.
+- Typing hides the suggestion. Clear your draft to bring it back without another model request. Escape dismisses a visible suggestion.
 
 Run `/autocomplete` to choose the model, reasoning effort and prompt. You can also open Autocomplete settings from the Agent tab in `/qol`.
 
@@ -159,9 +159,9 @@ $$
 
 Pi shows text first. Once the equation is complete, MathJax and resvg render it locally as an image. No TeX installation is required. With code block cards enabled in fullscreen Pi, **Copy** copies the LaTeX inside the delimiters.
 
-Use `/latex` or press Ctrl+E on LaTeX in `/qol` to choose 75%, 100%, 125%, or 150% and a transparent or theme background. The defaults are 100% and transparent.
+Use `/latex` or press Ctrl+E on LaTeX in `/qol` to set display size (75%, 100%, 125%, or 150%), display background (transparent or theme), inline math (Typeset, Compact, or Unicode), and inline height (Auto, 1, 2, or 3 rows). The defaults are 100%, transparent, Typeset, and Auto. Compact constrains inline equations to one row.
 
-Inline math such as `$x^2$` and `\(\alpha + \beta\)` uses italic Unicode text. It wraps with the sentence and stays selectable even without image support. Pi also keeps its text rendering for unsupported formulas, narrow panes, and terminals without Kitty or iTerm2 graphics. Enable images in Pi and run `/reload` if needed. Use `/qol off latex` to disable typesetting.
+Inline math such as `$x^2$`, `\(\alpha + \beta\)`, fractions, and limits is typeset with MathJax on Kitty graphics terminals. Auto height adds room for them only when needed; fixed heights reserve 1 to 3 rows. Surrounding prose remains text, and equations wrap as whole units. Unicode keeps the styled text renderer. Unsupported formulas, narrow panes, and other terminals fall back to text. Enable images in Pi and run `/reload` if needed. Use `/qol off latex` to disable typesetting.
 
 ## Code blocks
 

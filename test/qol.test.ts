@@ -447,12 +447,30 @@ describe('/qol settings editor through the command', () => {
       expect(await readdir(dir)).toEqual(['latex.json']);
       expect(await readFile(path, 'utf8')).toBe('{broken');
       await editLatex({ path, ctx: session.ctx });
-      expect(loadLatexSettings(path)).toEqual({ size: 150, background: true });
+      expect(loadLatexSettings(path)).toEqual({ size: 150, background: true, inline: 'typeset', inlineHeight: 'auto' });
       const backup = (await readdir(dir)).find(name => name.startsWith('latex.json.invalid-'));
       if (!backup) throw new Error('Missing settings backup');
       expect(await readFile(join(dir, backup), 'utf8')).toBe('{broken');
       expect(session.reloads()).toBe(0);
       expect(session.notifications.at(-1)?.message).toContain('/reload');
+    } finally { await rm(dir, { recursive: true, force: true }); }
+  });
+
+  test('LaTeX settings load old files with inline defaults and edit inline options', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'pi-qol-latex-inline-'));
+    try {
+      const path = join(dir, 'latex.json');
+      await writeFile(path, JSON.stringify({ size: 125, background: true }));
+      expect(loadLatexSettings(path)).toEqual({ size: 125, background: true, inline: 'typeset', inlineHeight: 'auto' });
+      const session = mockCtx(dir);
+      const choices = ['Inline height  Auto', '2 rows', 'Inline math  Typeset', 'Compact', 'Save'];
+      session.ctx.ui.select = async (_title: string, options: string[]) => {
+        const choice = choices.shift();
+        if (choice) expect(options).toContain(choice);
+        return choice;
+      };
+      await editLatex({ path, ctx: session.ctx });
+      expect(loadLatexSettings(path)).toEqual({ size: 125, background: true, inline: 'compact', inlineHeight: 2 });
     } finally { await rm(dir, { recursive: true, force: true }); }
   });
 

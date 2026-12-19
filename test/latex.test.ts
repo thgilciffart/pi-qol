@@ -38,7 +38,7 @@ test('typesets completed display math, preserves text, and reuses PNGs across wi
   expect(lines.at(-1)).toContain('After');
   expect(images(lines)).toHaveLength(4);
   expect(images(lines)[0]).toContain('iVBORw0KGgo');
-  expect(images(doc.render(6))).toHaveLength(0);
+  expect(images(doc.render(1))).toHaveLength(0);
   uninstallCodeBlocks(Markdown);
   expect(images(doc.render(60))).toHaveLength(4);
   expect(images(md(block).render(80))).toHaveLength(1);
@@ -74,6 +74,28 @@ test('an invalid formula stays as text and the next equation renders on iTerm2',
   await done.promise;
   expect(invalid.render(80)).toEqual(fallback);
   expect(valid.render(80).some(row => row.includes('1337;File='))).toBe(true);
+}, 10000);
+
+test('formulas with a raw < in the source still render', async () => {
+  setCapabilities({ ...original, images: 'kitty' });
+  const errors: Error[] = [];
+  let count = 0;
+  const done = Promise.withResolvers<void>();
+  dispose = installLatex({
+    settings: { size: 100, background: true, inline: 'typeset', inlineHeight: 'auto' },
+    theme: current,
+    redraw: () => { if (++count === 2) done.resolve(); },
+    onError: error => errors.push(error),
+  });
+  const display = md('$$a < b$$');
+  const restoreInline = installInlineMath(Markdown.prototype);
+  const inline = md('$x < y$');
+  display.render(80);
+  inline.render(80);
+  await done.promise;
+  expect(errors).toEqual([]);
+  expect(images(display.render(80))).toHaveLength(1);
+  restoreInline();
 }, 10000);
 
 test('larger presets allocate more columns and the background pads the image', async () => {
@@ -114,3 +136,75 @@ test('inline equations wrap as styled text and restore native rendering after sh
   dispose?.();
   expect(md(source).render(80)).toEqual(native);
 });
+
+test('typesets inline math with room for limits and fractions, then restores text', async () => {
+  setCapabilities({ ...original, images: 'kitty' });
+  const restoreInline = installInlineMath(Markdown.prototype);
+  let redraws = 0;
+  const done = Promise.withResolvers<void>();
+  const disposeLatex = installLatex({
+    settings: { size: 100, background: false, inline: 'typeset', inlineHeight: 'auto' },
+    theme: current,
+    redraw: () => { if (++redraws === 3) done.resolve(); },
+  });
+  dispose = () => { disposeLatex(); restoreInline(); };
+  const source = String.raw`Since $x^2$ and $\frac{\sin x}{x}$ near zero, consider $\int_0^{\pi/2}\ln x\,dx$ here.`;
+  const doc = md(source);
+  expect(images(doc.render(80))).toHaveLength(0);
+  await done.promise;
+  const lines = doc.render(80);
+  expect(lines.join('').match(/\x1b_Ga=T/g)).toHaveLength(3);
+  expect(lines.join('').replace(/\x1b_G[^\x1b]*\x1b\\/g, '')).toContain('Since');
+  expect(lines.join('').replace(/\x1b_G[^\x1b]*\x1b\\/g, '')).toContain('here.');
+  expect(lines.join('')).toContain('r=3');
+  expect(lines.join('')).toContain('r=1');
+  expect(lines.join('')).not.toMatch(/[\uE000-\uF8FF]/);
+  expect(images(doc.render(1))).toHaveLength(0);
+  expect(md(String.raw`Invalid $\notACommand{1}$`).render(80).join('')).toContain('notACommand');
+}, 15000);
+
+test('compact inline math constrains equations to one row', async () => {
+  setCapabilities({ ...original, images: 'kitty' });
+  const restoreInline = installInlineMath(Markdown.prototype);
+  const done = Promise.withResolvers<void>();
+  const disposeLatex = installLatex({
+    settings: { size: 100, background: false, inline: 'compact', inlineHeight: 'auto' },
+    theme: current,
+    redraw: () => done.resolve(),
+  });
+  dispose = () => { disposeLatex(); restoreInline(); };
+  const doc = md(String.raw`Value $\frac{\sin x}{x}$ here.`);
+  doc.render(80);
+  await done.promise;
+  const lines = doc.render(80);
+  expect(images(lines)).toHaveLength(1);
+  expect(lines.join('')).toContain('r=1');
+  expect(lines).toHaveLength(1);
+}, 10000);
+
+test('inline height setting fixes the room for fractions and integrals', async () => {
+  setCapabilities({ ...original, images: 'kitty' });
+  async function rows(setting: 1 | 2 | 3) {
+    const restoreInline = installInlineMath(Markdown.prototype);
+    const done = Promise.withResolvers<void>();
+    const disposeLatex = installLatex({
+      settings: { size: 100, background: false, inline: 'typeset', inlineHeight: setting },
+      theme: current,
+      redraw: () => done.resolve(),
+    });
+    try {
+      const doc = md(String.raw`Value $\frac{\sin x}{x}$ here.`);
+      doc.render(80);
+      await done.promise;
+      const lines = doc.render(80);
+      expect(images(lines)).toHaveLength(1);
+      expect(lines.join('')).toContain(`r=${setting}`);
+      return lines.length;
+    } finally {
+      disposeLatex();
+      restoreInline();
+    }
+  }
+  expect(await rows(1)).toBeLessThan(await rows(2));
+  expect(await rows(2)).toBeLessThan(await rows(3));
+}, 15000);

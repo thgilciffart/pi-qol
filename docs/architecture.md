@@ -16,7 +16,7 @@
 | Sidebar | [`src/sidebar/index.ts`](../src/sidebar/index.ts) | `sidebar.ts` draws the tab bar and collapse chevron. `file-tab.ts`, `chat-tab.ts`, and `launcher-tab.ts` implement tabs. `chat-commands.ts` handles side-chat slash commands (`/send`, `/model`, `/thinking`, etc.) and `!bash`. `bridge.ts` provides `read_side_chat` and `@side:` mentions. `scroll-body.ts` handles scrolling, selection, and OSC-8 links. `side-chat.ts` forks/archives sessions and exposes `read_main_thread` & `send_to_main_thread`. | `/preview`, `/side`, `read_side_chat`, Ctrl+Alt+B, Ctrl+`/`, link clicks |
 | Trim | [`src/trim.ts`](../src/trim.ts) | `planTrim` and `applyTrim` work out what to cut. `trimSession` backs up and rewrites the session through Pi's private `SessionManager` fields. `setTreeKeyHook` wraps Pi's tree picker so Alt+T runs `/trim <id>`. | Alt+T in `/tree` |
 | Ephemeral chats | [`src/ephemeral.ts`](../src/ephemeral.ts) | Sets Pi's private session fields so history stays in memory. `saveSessionToDisk` writes it to a file for `/save`. | `/ephemeral`, `/save`, Alt+P |
-| LaTeX | [`src/latex.ts`](../src/latex.ts) | `markdown.ts` shares the block renderer with code cards. `latex-worker.mjs` typesets equations off the UI thread. | `/latex` |
+| LaTeX | [`src/latex.ts`](../src/latex.ts) | `markdown.ts` shares the block and inline renderers with code cards. `latex-worker.mjs` typesets display and inline equations off the UI thread. | `/latex` |
 | Working timer | [`src/working-timer.ts`](../src/working-timer.ts) | Updates Pi’s working message once per second. | None |
 | Response statistics | [`src/metrics.ts`](../src/metrics.ts) | `metrics/config.ts` and `metrics/editor.ts` hold the layout settings. | `/metrics` |
 | Code blocks | [`src/code-blocks.ts`](../src/code-blocks.ts) | [`typst-highlight.ts`](../src/typst-highlight.ts) highlights Typst. | None |
@@ -35,7 +35,7 @@
 | Feature | Data | Storage |
 | --- | --- | --- |
 | Bundle settings | Feature switches | `<agent directory>/pi-qol/qol.json` |
-| LaTeX | Display size and background | `<agent directory>/pi-qol/latex.json` |
+| LaTeX | Display size and background, inline mode and height | `<agent directory>/pi-qol/latex.json` |
 | Autocomplete | Prediction model, effort and prompt | `<agent directory>/pi-qol/autocomplete.json` |
 | Goals | Objective, status, budget, tokens, time, and turns | `pi-qol-goal` session entries |
 | Goal continuation | Hidden requests to keep working | `pi-qol-goal-continuation` messages |

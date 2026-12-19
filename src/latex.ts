@@ -1,15 +1,76 @@
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { getAgentDir, SettingsManager, type ExtensionAPI, type Theme } from '@earendil-works/pi-coding-agent';
-import { colorToHex, getCapabilities, getCellDimensions, getPngDimensions, Image, type ImageDimensions, Markdown, visibleWidth } from '@earendil-works/pi-tui';
+import { allocateImageId, colorToHex, getCapabilities, getCellDimensions, getPngDimensions, Image, Markdown, renderImage, visibleWidth, type ImageDimensions } from '@earendil-works/pi-tui';
 import { copyButton, copyUrlFor, isFullscreenActive } from './code-blocks.ts';
 import { defaults, editLatex, loadLatexSettings, type LatexSettings } from './latex-settings.ts';
 import { errorMessage } from './shared.ts';
-import { installInlineMath, setBlockRenderer } from './markdown.ts';
+import { installInlineMath, setBlockRenderer, setInlineMathResolver } from './markdown.ts';
 
 type Formula = { png: string; dimensions: ImageDimensions };
+type InlineFormula = Formula & { columns: number; rows: number; above: number };
 type MathTheme = { colors: Pick<Theme['colors'], 'text' | 'toolPendingBg'>; fg: Theme['fg'] };
-type Job = { source: string; color: string; background?: string; owners: Set<Pick<Markdown, 'invalidate'>> };
+type Owner = Pick<Markdown, 'invalidate'>;
+type DisplayJob = { kind: 'display'; source: string; color: string; background?: string; owners: Set<Owner> };
+type InlineJob = {
+  kind: 'inline';
+  source: string;
+  color: string;
+  rows: LatexSettings['inlineHeight'];
+  cellWidthPx: number;
+  cellHeightPx: number;
+  owners: Set<Owner>;
+};
+type Job = DisplayJob | InlineJob;
+type RenderPrototype = { render: (this: Markdown, width: number) => string[] };
+
+function isRenderPrototype(value: unknown): value is RenderPrototype {
+  return typeof value === 'object' && value !== null && 'render' in value && typeof value.render === 'function';
+}
+
+function parseDisplayResult(reply: unknown): Formula | null {
+  if (typeof reply !== 'string') return null;
+  const dimensions = getPngDimensions(reply);
+  return dimensions ? { png: reply, dimensions } : null;
+}
+
+function parseInlineResult(reply: unknown): InlineFormula | null {
+  if (typeof reply !== 'object' || reply === null) return null;
+  if (!('png' in reply) || typeof reply.png !== 'string') return null;
+  const dimensions = getPngDimensions(reply.png);
+  if (!dimensions) return null;
+  const columns = 'columns' in reply && typeof reply.columns === 'number' ? reply.columns : NaN;
+  const rows = 'rows' in reply && typeof reply.rows === 'number' ? reply.rows : NaN;
+  const above = 'above' in reply && typeof reply.above === 'number' ? reply.above : NaN;
+  if (!Number.isInteger(columns) || columns < 1 || !Number.isInteger(rows) || rows < 1 ||
+      !Number.isInteger(above) || above < 0 || above >= rows) return null;
+  return { png: reply.png, dimensions, columns, rows, above };
+}
+
+function store(cache: Map<string, unknown>, key: string, value: unknown, limit: number) {
+  if (!cache.has(key) && cache.size >= limit) {
+    const oldest = cache.keys().next();
+    if (!oldest.done) cache.delete(oldest.value);
+  }
+  cache.set(key, value);
+}
+
+function paddingX(owner: object): number {
+  const value = Reflect.get(owner, 'paddingX');
+  return typeof value === 'number' ? value : 0;
+}
+
+function blankLine(owner: object, width: number): string {
+  const style = Reflect.get(owner, 'defaultTextStyle');
+  if (typeof style === 'object' && style !== null) {
+    const bg = Reflect.get(style, 'bgColor');
+    if (typeof bg === 'function') {
+      const styled: unknown = bg(' '.repeat(width));
+      if (typeof styled === 'string') return styled;
+    }
+  }
+  return ' '.repeat(width);
+}
 
 export function installLatex({ theme, redraw, settings = defaults, onError }: {
   theme: () => MathTheme;
@@ -17,28 +78,42 @@ export function installLatex({ theme, redraw, settings = defaults, onError }: {
   settings?: LatexSettings;
   onError?: (error: Error) => void;
 }) {
-  const cache = new Map<string, Formula | null>();
+  const displayCache = new Map<string, Formula | null>();
+  const inlineCache = new Map<string, InlineFormula | null>();
   const pending = new Map<string, Job>();
   const placements = new WeakMap<object, { key: string; formula: Formula; columns: number; image: Image }>();
+  const placeholderByKey = new Map<string, string>();
+  const infoByChar = new Map<string, { key: string; source: string; formula: InlineFormula }>();
+  const transformedLines = new WeakMap<object, { width: number; lines: string[] }>();
+  let nextPlaceholder = 0;
+  let activeContentWidth = Infinity;
   let worker: Worker | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let disabled = false;
 
   function run() {
+    if (disabled) return;
     const next = pending.entries().next().value;
     if (!next || timer) return;
     const [key, job] = next;
-    const finish = (png: unknown) => {
-      const dimensions = typeof png === 'string' ? getPngDimensions(png) : null;
-      const result = typeof png === 'string' && dimensions ? { png, dimensions } : null;
+    const finish = (reply: unknown) => {
       clearTimeout(timer);
       timer = undefined;
       pending.delete(key);
-      const oldest = cache.keys().next();
-      if (cache.size >= 128 && !oldest.done) cache.delete(oldest.value);
-      cache.set(key, result);
-      if (result) {
-        for (const owner of job.owners) owner.invalidate();
-        redraw();
+      if (job.kind === 'display') {
+        const result = parseDisplayResult(reply);
+        store(displayCache, key, result, 128);
+        if (result) {
+          for (const owner of job.owners) owner.invalidate();
+          redraw();
+        }
+      } else {
+        const result = parseInlineResult(reply);
+        store(inlineCache, key, result, 128);
+        if (result) {
+          for (const owner of job.owners) owner.invalidate();
+          redraw();
+        }
       }
       run();
     };
@@ -52,7 +127,9 @@ export function installLatex({ theme, redraw, settings = defaults, onError }: {
         clearTimeout(timer);
         timer = undefined;
         pending.clear();
+        disabled = true;
         setBlockRenderer(Markdown, 'latexBlock');
+        setInlineMathResolver(undefined);
         onError?.(error);
       });
     }
@@ -64,7 +141,9 @@ export function installLatex({ theme, redraw, settings = defaults, onError }: {
       finish(null);
     }, 5000);
     timer.unref();
-    worker.postMessage({ source: job.source, color: job.color, background: job.background });
+    worker.postMessage(job.kind === 'display'
+      ? { kind: 'display', source: job.source, color: job.color, background: job.background }
+      : { kind: 'inline', source: job.source, color: job.color, rows: job.rows, cellWidthPx: job.cellWidthPx, cellHeightPx: job.cellHeightPx });
   }
 
   setBlockRenderer(Markdown, 'latexBlock', function (token, width, _next, style) {
@@ -73,17 +152,17 @@ export function installLatex({ theme, redraw, settings = defaults, onError }: {
     const current = theme();
     const color = colorToHex(current.colors.text);
     const background = settings.background ? colorToHex(current.colors.toolPendingBg) : undefined;
-    const key = `${color}:${background}:${token.text}`;
+    const key = `d:${color}:${background ?? ''}:${token.text}`;
     let placement = placements.get(token);
-    const formula = placement?.key === key ? placement.formula : cache.get(key);
+    const formula = placement?.key === key ? placement.formula : displayCache.get(key);
     if (formula === undefined) {
       let job = pending.get(key);
       if (!job) {
-        if (pending.size >= 128) return;
-        job = { source: token.text, color, background, owners: new Set() };
+        if (pending.size >= 256) return;
+        job = { kind: 'display', source: token.text, color, background, owners: new Set() };
         pending.set(key, job);
       }
-      job.owners.add(this);
+      if (job.kind === 'display') job.owners.add(this);
       run();
       return;
     }
@@ -98,20 +177,174 @@ export function installLatex({ theme, redraw, settings = defaults, onError }: {
       placement = { key, formula, columns, image };
       placements.set(token, placement);
     }
-    const lines = [...placement.image.render(width)];
+    const pad = ' '.repeat(paddingX(this));
+    const lines = placement.image.render(width).map(line =>
+      line.includes('\x1b_G') || line.includes('\x1b]1337;File=') ? pad + line : line);
     if (isFullscreenActive()) {
       const button = copyButton(copyUrlFor(token.text), (_, text) => current.fg('muted', text));
-      const gap = Math.min(columns, width - 2) - visibleWidth(button);
-      if (width >= visibleWidth(button)) lines.unshift(' '.repeat(Math.max(0, gap)) + button);
+      if (width >= visibleWidth(button)) lines.unshift(button);
     }
     return lines;
   });
 
+  function resolveInline(source: string, owner: Owner): string | undefined {
+    if (disabled || settings.inline === 'unicode' || getCapabilities().images !== 'kitty') return undefined;
+    if (!source || source.length > 4096) return undefined;
+    const current = theme();
+    const color = colorToHex(current.colors.text);
+    const { widthPx: cellWidthPx, heightPx: cellHeightPx } = getCellDimensions();
+    const rows = settings.inline === 'compact' ? 1 : settings.inlineHeight;
+    const key = `i:${color}:${cellWidthPx}:${cellHeightPx}:${rows}:${source}`;
+    const formula = inlineCache.get(key);
+    if (formula === undefined) {
+      let job = pending.get(key);
+      if (!job) {
+        if (pending.size >= 256) return undefined;
+        job = {
+          kind: 'inline', source, color, rows, cellWidthPx, cellHeightPx, owners: new Set(),
+        };
+        pending.set(key, job);
+      }
+      if (job.kind === 'inline') job.owners.add(owner);
+      run();
+      return undefined;
+    }
+    if (!formula || formula.columns > activeContentWidth) return undefined;
+    let char = placeholderByKey.get(key);
+    if (!char) {
+      if (nextPlaceholder >= 6400) return undefined;
+      char = String.fromCodePoint(0xE000 + nextPlaceholder++);
+      placeholderByKey.set(key, char);
+    }
+    infoByChar.set(char, { key, source, formula });
+    return char.repeat(formula.columns);
+  }
+
+  function inlineSequence(formula: InlineFormula): string {
+    const rendered = renderImage(formula.png, formula.dimensions, {
+      maxWidthCells: formula.columns,
+      maxHeightCells: formula.rows,
+      imageId: allocateImageId(),
+      moveCursor: false,
+    });
+    if (!rendered || rendered.columns !== formula.columns || rendered.rows !== formula.rows) return '';
+    return rendered.sequence;
+  }
+
+  function spacerLine(owner: object, width: number, placementsOnRow: { col: number; sequence: string }[]): string {
+    let line = '';
+    let col = 0;
+    for (const placement of placementsOnRow.sort((a, b) => a.col - b.col)) {
+      const target = Math.max(col, Math.min(width, placement.col));
+      line += ' '.repeat(target - col);
+      line += placement.sequence;
+      col = target;
+    }
+    line += ' '.repeat(Math.max(0, width - col));
+    const style = Reflect.get(owner, 'defaultTextStyle');
+    if (typeof style === 'object' && style !== null) {
+      const bg = Reflect.get(style, 'bgColor');
+      if (typeof bg === 'function') {
+        const styled: unknown = bg(line);
+        if (typeof styled === 'string') return styled;
+      }
+    }
+    return line;
+  }
+
+  function transformLines(owner: Markdown, lines: string[], width: number): string[] {
+    if (settings.inline === 'unicode' || getCapabilities().images !== 'kitty') return lines;
+    if (!infoByChar.size) return lines;
+    const result: string[] = [];
+    for (const line of lines) {
+      type Run = { start: number; end: number; char: string; formula: InlineFormula; source: string };
+      const runs: Run[] = [];
+      for (let index = 0; index < line.length; index++) {
+        const char = line[index]!;
+        const info = infoByChar.get(char);
+        if (!info) continue;
+        let end = index + 1;
+        while (end < line.length && line[end] === char) end++;
+        runs.push({ start: index, end, char, formula: info.formula, source: info.source });
+        index = end - 1;
+      }
+      if (!runs.length) {
+        result.push(line);
+        continue;
+      }
+      let maxAbove = 0;
+      let maxAfter = 0;
+      for (const run of runs) {
+        maxAbove = Math.max(maxAbove, run.formula.above);
+        maxAfter = Math.max(maxAfter, run.formula.rows - run.formula.above - 1);
+      }
+      const textRow = maxAbove;
+      const block: string[] = [];
+      const byRow = new Map<number, { col: number; sequence: string }[]>();
+      let built = '';
+      let cursor = 0;
+      let col = 0;
+      for (const run of runs) {
+        const before = line.slice(cursor, run.start);
+        built += before;
+        col += visibleWidth(before);
+        const sequence = inlineSequence(run.formula);
+        const row = maxAbove - run.formula.above;
+        if (sequence) {
+          const list = byRow.get(row) ?? [];
+          list.push({ col, sequence });
+          byRow.set(row, list);
+          if (row === textRow) built += sequence;
+        }
+        built += ' '.repeat(run.formula.columns);
+        col += run.formula.columns;
+        cursor = run.end;
+      }
+      built += line.slice(cursor);
+      for (let row = 0; row <= maxAbove + maxAfter; row++) {
+        if (row === textRow) block.push(built);
+        else {
+          const rowPlacements = byRow.get(row);
+          block.push(rowPlacements?.length ? spacerLine(owner, width, rowPlacements) : blankLine(owner, width));
+        }
+      }
+      result.push(...block);
+    }
+    return result;
+  }
+
+  const proto: unknown = Markdown.prototype;
+  let restoreRender: (() => void) | undefined;
+  if (isRenderPrototype(proto)) {
+    const original = proto.render;
+    proto.render = function (width: number) {
+      activeContentWidth = Math.max(1, width - paddingX(this) * 2);
+      let lines: string[];
+      try {
+        lines = original.call(this, width);
+      } finally {
+        activeContentWidth = Infinity;
+      }
+      const cached = transformedLines.get(lines);
+      if (cached?.width === width) return cached.lines;
+      const transformed = transformLines(this, lines, width);
+      transformedLines.set(lines, { width, lines: transformed });
+      return transformed;
+    };
+    restoreRender = () => { proto.render = original; };
+  }
+  setInlineMathResolver(resolveInline);
+
   return () => {
+    restoreRender?.();
+    setInlineMathResolver(undefined);
     setBlockRenderer(Markdown, 'latexBlock');
     clearTimeout(timer);
     pending.clear();
-    cache.clear();
+    displayCache.clear();
+    inlineCache.clear();
+    placeholderByKey.clear();
+    infoByChar.clear();
     worker?.removeAllListeners('message');
     void worker?.terminate();
     worker = undefined;
@@ -121,7 +354,7 @@ export function installLatex({ theme, redraw, settings = defaults, onError }: {
 export default function latex(pi: ExtensionAPI): void {
   const path = join(getAgentDir(), 'pi-qol', 'latex.json');
   pi.registerCommand('latex', {
-    description: 'Set display equation size and background',
+    description: 'Set LaTeX display and inline settings',
     handler: (_args, ctx) => editLatex({ path, ctx }),
   });
   let dispose: (() => void) | undefined;

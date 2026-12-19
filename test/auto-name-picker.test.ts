@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { initTheme, ModelSelectorComponent } from '@earendil-works/pi-coding-agent';
 import { stripTerminalSequences } from '@earendil-works/pi-tui';
-import { pickNamingModel } from '../src/auto-name-picker.ts';
+import { pickModel } from '../src/model-picker.ts';
 
 initTheme('dark');
 
@@ -37,7 +37,7 @@ function fixture(options: { current?: string; scoped?: boolean; mode?: string; r
       },
     },
   };
-  const result = pickNamingModel(ctx, options.current ?? 'current');
+  const result = pickModel(ctx, options.current ?? 'current', 'auto-name');
   return { ctx, result, models, stringSelects, component: () => component, refreshes: () => refreshes,
     customCalls: () => customCalls, text: () => stripTerminalSequences(component.render(120).join('\n')),
     key: (key: string) => component.handleInput(key), dispose: () => component?.dispose() };

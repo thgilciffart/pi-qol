@@ -6,16 +6,22 @@ import qol from '../index.ts';
 import qolCommand from '../src/qol/index.ts';
 import { parseQolArgs, qolCompletions } from '../src/qol/commands.ts';
 import {
-  defaultQolConfig, expandFeatures, loadQolConfig, loadQolConfigSync, sameFeatures,
+  defaultQolConfig, expandFeatures, loadQolConfig, loadQolConfigSync, OPT_IN_FEATURES, sameFeatures,
   saveQolConfig, storeFeatures, validateQolConfig,
 } from '../src/qol/config.ts';
-import { FEATURES, resolveTarget, targetChoices } from '../src/qol/features.ts';
+import { DOMAINS, FEATURES, featuresForDomain, resolveTarget, targetChoices, type FeatureId } from '../src/qol/features.ts';
 import { createCommandRegistry, wrapCommandRegistration } from '../src/qol/registry.ts';
 import { fakeTheme, strip } from './status-line/helpers.ts';
 
 const ALL_COMMANDS = ['better-export', 'ephemeral', 'delete', 'delete-threads', 'open', 'goal', 'auto-name', 'continue', 'statusline', 'metrics', 'plugins', 'qol', 'find', 'trim', 'preview', 'side'];
 const ALL_TOOLS = ['get_goal', 'create_goal', 'update_goal', 'ask_user', 'read_side_chat'];
 const ALL_SHORTCUTS = ['ctrl+f', 'ctrl+/', 'ctrl+alt+b', 'ctrl+alt+c', 'alt+p', 'alt+,', 'alt+.'];
+
+function defaultExpanded(): Record<FeatureId, boolean> {
+  return Object.fromEntries(FEATURES.map(feature => [feature.id, !OPT_IN_FEATURES.includes(feature.id)])) as Record<FeatureId, boolean>;
+}
+
+const defaultOnCount = FEATURES.length - OPT_IN_FEATURES.length;
 
 function mockPi() {
   const commands = new Map<string, any>();
@@ -105,13 +111,15 @@ async function harness(options: { config?: unknown; raw?: string } & MockCtxOpti
 }
 
 describe('qol settings file', () => {
-  test('a missing file means every feature on, and settings round-trip', async () => {
+  test('a missing file uses the defaults, with opt-in features off, and settings round-trip', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'pi-qol-config-'));
     const path = join(dir, 'qol.json');
     try {
       const missing = await loadQolConfig(path);
       expect(missing.status).toBe('missing');
-      expect(expandFeatures(missing.config)).toEqual(Object.fromEntries(FEATURES.map(feature => [feature.id, true])));
+      const defaults = expandFeatures(missing.config);
+      expect(defaults).toEqual(defaultExpanded());
+      expect(defaults.autocomplete).toBe(false);
       await saveQolConfig(path, { version: 1, features: { 'auto-name': false } });
       const loaded = await loadQolConfig(path);
       expect(loaded.status).toBe('ok');
@@ -147,18 +155,13 @@ describe('qol settings file', () => {
     expect(() => validateQolConfig({ features: { agent: false } })).toThrow(/not a bundled feature.*auto-name/);
   });
 
-  test('sparse storage only lists disabled features and compares by expanded state', () => {
-    const all = Object.fromEntries(FEATURES.map(feature => [feature.id, true])) as never;
-    expect(storeFeatures(expandFeaturesAll(all))).toEqual(defaultQolConfig());
-    const some = { ...Object.fromEntries(FEATURES.map(feature => [feature.id, true])), goal: false, metrics: false } as never;
-    expect(storeFeatures(expandFeaturesAll(some))).toEqual({ version: 1, features: { goal: false, metrics: false } });
+  test('sparse storage only lists overrides and compares by expanded state', () => {
+    const defaults = defaultExpanded();
+    expect(storeFeatures(defaults)).toEqual(defaultQolConfig());
+    expect(storeFeatures({ ...defaults, goal: false, metrics: false })).toEqual({ version: 1, features: { goal: false, metrics: false } });
     expect(sameFeatures(defaultQolConfig(), { version: 1, features: {} })).toBe(true);
     expect(sameFeatures(defaultQolConfig(), { version: 1, features: { goal: false } })).toBe(false);
   });
-
-  function expandFeaturesAll(map: Record<string, boolean>) {
-    return map as ReturnType<typeof expandFeatures>;
-  }
 });
 
 describe('/qol argument parsing and completions', () => {
@@ -190,7 +193,7 @@ describe('/qol argument parsing and completions', () => {
 
   test('completes verbs and targets', () => {
     expect(qolCompletions('st')![0].value).toBe('status');
-    expect(qolCompletions('off au')!.map(item => item.value)).toEqual(['off auto-name']);
+    expect(qolCompletions('off au')!.map(item => item.value)).toEqual(['off auto-name', 'off autocomplete']);
     expect(qolCompletions('on domain:d')!.map(item => item.value)).toEqual(['on domain:display']);
     expect(qolCompletions('status x')).toBeNull();
   });
@@ -217,7 +220,7 @@ describe('command handler collection', () => {
 });
 
 describe('selective registration at extension load', () => {
-  test('with no settings file every feature and /qol register', async () => {
+  test('with no settings file default features and /qol register', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'pi-qol-load-'));
     try {
       const host = mockPi();
@@ -225,6 +228,19 @@ describe('selective registration at extension load', () => {
       expect([...host.commands.keys()].sort()).toEqual([...ALL_COMMANDS].sort());
       expect([...host.tools.keys()].sort()).toEqual([...ALL_TOOLS].sort());
       expect([...host.shortcuts.keys()].sort()).toEqual([...ALL_SHORTCUTS].sort());
+    } finally { await rm(dir, { recursive: true, force: true }); }
+  });
+
+  test('turning on autocomplete registers the command used by its settings row', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'pi-qol-load-'));
+    try {
+      const configPath = join(dir, 'qol.json');
+      await saveQolConfig(configPath, { version: 1, features: { autocomplete: true } });
+      const host = mockPi();
+      qol(host.pi, { configPath });
+      const row = FEATURES.find(feature => feature.id === 'autocomplete')!;
+      expect(row.settingsCommand).toBe('autocomplete');
+      expect(host.commands.has(row.settingsCommand)).toBe(true);
     } finally { await rm(dir, { recursive: true, force: true }); }
   });
 
@@ -243,7 +259,7 @@ describe('selective registration at extension load', () => {
     } finally { await rm(dir, { recursive: true, force: true }); }
   });
 
-  test('a malformed settings file keeps every feature on and warns once per session', async () => {
+  test('a malformed settings file uses defaults and warns once per session', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'pi-qol-load-'));
     try {
       const configPath = join(dir, 'qol.json');
@@ -259,7 +275,7 @@ describe('selective registration at extension load', () => {
       const warnings = session.notifications.filter(item => item.type === 'warning');
       expect(warnings).toHaveLength(1);
       expect(warnings[0]!.message).toContain('invalid JSON');
-      expect(warnings[0]!.message).toContain('All features are on');
+      expect(warnings[0]!.message).toContain('Using default settings');
     } finally { await rm(dir, { recursive: true, force: true }); }
   });
 });
@@ -271,9 +287,14 @@ describe('/qol status and headless use', () => {
       await h.run('status');
       const note = h.session.notifications.at(-1)!;
       expect(note.type).toBe('info');
-      expect(note.message).toContain('pi-qol: 14 of 15 features on');
-      expect(note.message).toContain('Threads: Thread pickers on, Auto-name off, Search on, Trim on, Ephemeral chats on');
-      expect(note.message).toContain('Display: Sidebar on, Status line on, Code blocks on, Response metrics on');
+      expect(note.message).toContain(`pi-qol: ${defaultOnCount - 1} of ${FEATURES.length} features on`);
+      const expanded = expandFeatures({ version: 1, features: { 'auto-name': false } });
+      for (const domain of DOMAINS) {
+        expect(note.message).toContain(`${domain.label}: `);
+        for (const feature of featuresForDomain(domain.id)) {
+          expect(note.message).toContain(`${feature.label} ${expanded[feature.id] ? 'on' : 'off'}`);
+        }
+      }
       expect(note.message).toContain(`Settings: ${h.configPath}`);
       expect(note.message).toContain('domain:<name>');
     } finally { await h.cleanup(); }
@@ -284,7 +305,7 @@ describe('/qol status and headless use', () => {
     try {
       await h.run();
       const note = h.session.notifications.at(-1)!;
-      expect(note.message).toContain('pi-qol: 15 of 15 features on');
+      expect(note.message).toContain(`pi-qol: ${defaultOnCount} of ${FEATURES.length} features on`);
       expect(note.message).toContain('needs the terminal UI');
     } finally { await h.cleanup(); }
   });
@@ -294,7 +315,7 @@ describe('/qol status and headless use', () => {
     try {
       await h.run('status');
       const note = h.session.notifications.at(-1)!;
-      expect(note.message).toContain('15 of 15 features on');
+      expect(note.message).toContain(`${defaultOnCount} of ${FEATURES.length} features on`);
       expect(note.message).toContain('Bad settings file:');
       expect(note.message).toContain('Showing defaults');
     } finally { await h.cleanup(); }
@@ -313,6 +334,22 @@ describe('/qol on, off, and reset', () => {
       expect((await h.readConfig()).config).toEqual(defaultQolConfig());
       expect(h.session.notifications.at(-1)!.message).toBe('Auto-name on.');
       expect(h.session.reloads()).toBe(2);
+    } finally { await h.cleanup(); }
+  });
+
+  test('autocomplete is opt-in: enabling stores a sparse override, and off or reset restores the default', async () => {
+    const h = await harness();
+    try {
+      expect(expandFeatures((await h.readConfig()).config).autocomplete).toBe(false);
+      await h.run('on autocomplete');
+      const config = (await h.readConfig()).config;
+      expect(config.features).toEqual({ autocomplete: true });
+      expect(storeFeatures(expandFeatures(config))).toEqual(config);
+      await h.run('off autocomplete');
+      expect((await h.readConfig()).config).toEqual(defaultQolConfig());
+      await h.run('on autocomplete');
+      await h.run('reset');
+      expect(expandFeatures((await h.readConfig()).config).autocomplete).toBe(false);
     } finally { await h.cleanup(); }
   });
 
@@ -338,7 +375,7 @@ describe('/qol on, off, and reset', () => {
       expect((await h.readConfig()).config).toEqual(defaultQolConfig());
       expect(h.session.reloads()).toBe(1);
       await h.run('reset');
-      expect(h.session.notifications.at(-1)!.message).toBe('All features are already on.');
+      expect(h.session.notifications.at(-1)!.message).toBe('Already using default settings.');
       expect(h.session.reloads()).toBe(1);
     } finally { await h.cleanup(); }
   });

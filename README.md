@@ -6,6 +6,7 @@ Extra commands and shortcuts for [Pi](https://pi.dev).
 
 - [`/qol`](#configure-pi-qol) turns features on and off.
 - [`ask_user`](#answer-questions) lets the agent ask you questions.
+- [Autocomplete](#autocomplete) suggests your next message after Pi replies.
 - [Automatic thread names](#name-threads) for new chats.
 - [`/goal`](#work-toward-a-goal) keeps the agent working toward an outcome.
 - [`/plugins`](#toggle-plugins) turns installed Pi extensions on and off.
@@ -45,7 +46,7 @@ For the development version, use `pi install git:github.com/thgilciffart/pi-qol`
 
 ## Configure pi-qol
 
-Run `/qol`. Every feature starts on.
+Run `/qol`. All features except autocomplete start on.
 
 - Tab and Shift+Tab switch tabs.
 - Up and Down select a row.
@@ -75,6 +76,32 @@ The agent can call the `ask_user` tool to ask you single-choice, multiple-choice
 - Escape twice or Ctrl+C cancels.
 
 See the [questionnaire reference](docs/questions.md).
+
+## Autocomplete
+
+Run `/qol on autocomplete` to enable it. After Pi finishes a reply, a suggested follow-up can appear in dim text in the empty main editor.
+
+- Tab puts the suggestion in your draft. Review or edit it, then press Enter to send.
+- Escape dismisses it. Typing your own message also clears it.
+
+Run `/autocomplete` to choose the model, reasoning effort and prompt. You can also open Autocomplete settings from the Agent tab in `/qol`.
+
+```text
+/autocomplete status
+/autocomplete model fireworks/auto
+/autocomplete effort high
+/autocomplete prompt
+/autocomplete prompt default
+/autocomplete reset
+```
+
+The model and effort follow the chat by default. Use `/autocomplete model current` or `/autocomplete effort current` to restore either one. Pi adjusts effort to a level the selected model supports. `/autocomplete status` shows the full prompt.
+
+Each prediction costs an extra model request. With the same model, the plugin reuses Pi's prepared conversation, including system instructions and tool context, and the session ID to help the provider reuse cached input. Cache hits depend on the provider. The prediction cannot run tools or change the chat history.
+
+If you select another model or Pi has no prepared context, the request includes only the prediction prompt and up to 2,000 characters from each of the last four user and assistant text messages. That model's provider receives this text. The plugin never sends unsent drafts.
+
+Run `/qol off autocomplete` to disable it.
 
 ## Name threads
 

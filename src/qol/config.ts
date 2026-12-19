@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 import { errorMessage, writeJsonAtomic } from '../shared.ts';
 import { DOMAINS, FEATURES, featuresForDomain, isFeatureId, type DomainId, type FeatureId } from './features.ts';
 
-/** Lists only features that are off. Every other feature is on. */
+/** Stores overrides of the bundled defaults. */
 export interface QolConfig {
   version: 1;
   features: Partial<Record<FeatureId, boolean>>;
@@ -87,14 +87,14 @@ export async function saveQolConfig(path: string, config: QolConfig, options: { 
 
 export function expandFeatures(config: QolConfig): Record<FeatureId, boolean> {
   const expanded = {} as Record<FeatureId, boolean>;
-  for (const feature of FEATURES) expanded[feature.id] = config.features[feature.id] ?? true;
+  for (const feature of FEATURES) expanded[feature.id] = isFeatureEnabled(config, feature.id);
   return expanded;
 }
 
 export function storeFeatures(expanded: Record<FeatureId, boolean>): QolConfig {
-  const features: Partial<Record<FeatureId, boolean>> = {};
-  for (const feature of FEATURES) if (!expanded[feature.id]) features[feature.id] = false;
-  return { version: 1, features };
+  const config = defaultQolConfig();
+  for (const feature of FEATURES) setFeatureEnabled(config, feature.id, expanded[feature.id]);
+  return config;
 }
 
 export function sameFeatures(a: QolConfig, b: QolConfig): boolean {
@@ -103,15 +103,21 @@ export function sameFeatures(a: QolConfig, b: QolConfig): boolean {
   return FEATURES.every(feature => left[feature.id] === right[feature.id]);
 }
 
+export const OPT_IN_FEATURES: readonly FeatureId[] = ['autocomplete'];
+
+function enabledByDefault(feature: FeatureId): boolean {
+  return !OPT_IN_FEATURES.includes(feature);
+}
+
 export function isFeatureEnabled(config: QolConfig, feature: FeatureId): boolean {
-  return config.features[feature] ?? true;
+  return config.features[feature] ?? enabledByDefault(feature);
 }
 
 /** Returns whether anything changed. */
 export function setFeatureEnabled(config: QolConfig, feature: FeatureId, enabled: boolean): boolean {
   if (isFeatureEnabled(config, feature) === enabled) return false;
-  if (enabled) delete config.features[feature];
-  else config.features[feature] = false;
+  if (enabled === enabledByDefault(feature)) delete config.features[feature];
+  else config.features[feature] = enabled;
   return true;
 }
 

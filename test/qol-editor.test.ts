@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { visibleWidth } from '@earendil-works/pi-tui';
 import { QolEditor, type QolEditorResult } from '../src/qol/editor.ts';
-import { DOMAINS, FEATURES, featuresForDomain, type FeatureId } from '../src/qol/features.ts';
+import { DOMAINS, FEATURES, featuresForDomain, type DomainId, type FeatureId } from '../src/qol/features.ts';
 import { fakeTheme, strip } from './status-line/helpers.ts';
 
 const ENTER = '\r';
@@ -17,6 +17,10 @@ const CTRL_S = '\x13';
 
 function allOn(): Record<FeatureId, boolean> {
   return Object.fromEntries(FEATURES.map(feature => [feature.id, true])) as Record<FeatureId, boolean>;
+}
+
+function domainSize(id: DomainId): number {
+  return featuresForDomain(id).length;
 }
 
 function mount(options: {
@@ -49,7 +53,7 @@ describe('qol editor layout', () => {
     const text = h.text();
     expect(text).toContain('pi-qol');
     expect(text).toContain('Saved');
-    expect(text).toContain('15 of 15 features on');
+    expect(text).toContain(`${FEATURES.length} of ${FEATURES.length} features on`);
     for (const domain of DOMAINS) expect(text).toContain(domain.label);
     expect(text).toContain('[x] Thread pickers');
     expect(text).toContain('/open, /delete, /delete-threads');
@@ -65,9 +69,9 @@ describe('qol editor layout', () => {
   test('marks the active tab and its enabled count', () => {
     const h = mount({ draft: { ...allOn(), ephemeral: false } });
     const bar = h.editor.render(100).map(strip).find(line => line.includes('Threads'))!;
-    expect(bar).toContain('Threads 4/5');
-    expect(bar).toContain('Agent 4/4');
-    expect(h.text()).toContain('14 of 15 features on');
+    expect(bar).toContain(`Threads ${domainSize('threads') - 1}/${domainSize('threads')}`);
+    expect(bar).toContain(`Agent ${domainSize('agent')}/${domainSize('agent')}`);
+    expect(h.text()).toContain(`${FEATURES.length - 1} of ${FEATURES.length} features on`);
   });
 
   test('shows the load error warning when the stored file is malformed', () => {
@@ -86,7 +90,7 @@ describe('qol editor layout', () => {
   test('narrow tabs keep the active domain visible', () => {
     const h = mount();
     h.press(TAB, TAB, TAB);
-    expect(h.text(30)).toContain('Tools 2/2');
+    expect(h.text(30)).toContain(`Tools ${domainSize('tools')}/${domainSize('tools')}`);
   });
 
   test('windows long row lists with more indicators on short terminals', () => {
@@ -216,10 +220,10 @@ describe('qol editor toggles, edits, saves, and cancels', () => {
     h.press(' ', TAB, ' ');
     const text = h.text();
     expect(text).toContain('[ ] Goals');
-    expect(text).toContain('Agent 3/4');
+    expect(text).toContain(`Agent ${domainSize('agent') - 1}/${domainSize('agent')}`);
     h.press(LEFT);
     expect(h.text()).toContain('[ ] Thread pickers');
-    expect(h.text()).toContain('Threads 4/5');
+    expect(h.text()).toContain(`Threads ${domainSize('threads') - 1}/${domainSize('threads')}`);
     h.press(RIGHT, 's');
     const result = h.result() as Extract<QolEditorResult, { kind: 'save' }>;
     expect(result.features['threads']).toBe(false);

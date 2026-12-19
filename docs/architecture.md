@@ -8,7 +8,8 @@
 | --- | --- | --- | --- |
 | Bundle settings | [`src/qol/index.ts`](../src/qol/index.ts) | `features.ts` lists features and tabs. `config.ts` stores switches. `editor.ts` draws the editor. `registry.ts` lets settings rows reuse feature commands. | `/qol` |
 | Goals | [`src/goal/index.ts`](../src/goal/index.ts) | `model.ts` saved data, `state.ts` run state, `commands.ts` parsing, `prompts.ts` agent text, `format.ts` formatting, `ui.ts` editor indicator. | `/goal`, `create_goal`, `get_goal`, `update_goal` |
-| Automatic names | [`src/auto-name.ts`](../src/auto-name.ts) | [`auto-name-picker.ts`](../src/auto-name-picker.ts) wraps Pi's model picker. | `/auto-name` |
+| Automatic names | [`src/auto-name.ts`](../src/auto-name.ts) | [`model-picker.ts`](../src/model-picker.ts) wraps Pi's model picker. | `/auto-name` |
+| Autocomplete | [`src/autocomplete.ts`](../src/autocomplete.ts) | Shares the editor with goals and the model picker with automatic naming. | `/autocomplete` |
 | Plugins | [`src/plugins/index.ts`](../src/plugins/index.ts) | `draft.ts` holds unsaved edits. `native-picker.ts` wraps Pi's resource picker. `compact-list.ts` draws the list. | `/plugins` |
 | Thread picker | [`src/threads.ts`](../src/threads.ts) | [`thread-picker.ts`](../src/thread-picker.ts) is the list. [`thread-transcript.ts`](../src/thread-transcript.ts) is the read-only viewer with search. [`threads/search.ts`](../src/threads/search.ts) picks searchable fields. | `/open`, `/delete`, `/delete-threads` |
 | Search | [`src/navigator.ts`](../src/navigator.ts) | Shows the current branch in the viewer from `thread-transcript.ts`. | `/find`, Ctrl+F |
@@ -32,6 +33,7 @@
 | Feature | Data | Storage |
 | --- | --- | --- |
 | Bundle settings | Feature switches | `<agent directory>/pi-qol/qol.json` |
+| Autocomplete | Prediction model, effort and prompt | `<agent directory>/pi-qol/autocomplete.json` |
 | Goals | Objective, status, budget, tokens, time, and turns | `pi-qol-goal` session entries |
 | Goal continuation | Hidden requests to keep working | `pi-qol-goal-continuation` messages |
 | Response statistics | Per-reply statistics | `pi-qol-metrics` session entries |

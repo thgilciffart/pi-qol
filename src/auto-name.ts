@@ -2,10 +2,9 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { getAgentDir, type ExtensionAPI, type ExtensionCommandContext, type ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { stripTerminalSequences } from '@earendil-works/pi-tui';
-import { pickNamingModel } from './auto-name-picker.ts';
+import { EFFORTS, pickModel } from './model-picker.ts';
 import { completions, errorMessage, findModelRef, hasConversation, writeJsonAtomic } from './shared.ts';
 
-const EFFORTS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 export const DEFAULT_TITLE_PROMPT = 'Write a concise, specific title for this coding conversation based on the first user message. Use 3 to 7 words in the user\'s language. Describe the task or topic. Return only the title, without quotes, Markdown, or an explanation.';
 
 export interface AutoNameSettings {
@@ -153,7 +152,7 @@ export default function autoName(pi: ExtensionAPI, options: { configPath?: strin
       }
       return value;
     }
-    return pickNamingModel(ctx, settings.model);
+    return pickModel(ctx, settings.model, 'auto-name');
   }
 
   async function configure(args: string, ctx: ExtensionCommandContext, fromMenu = false): Promise<void> {

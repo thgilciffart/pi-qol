@@ -1,10 +1,9 @@
-import { CustomEditor, type ExtensionContext } from '@earendil-works/pi-coding-agent';
+import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { sliceByColumn, stripTerminalSequences, truncateToWidth, visibleWidth, type TUI } from '@earendil-works/pi-tui';
+import { wrapEditor } from '../editor.ts';
 import type { Goal } from './model.ts';
 import { compactTokens } from './format.ts';
 export { compactTokens } from './format.ts';
-
-type EditorFactory = NonNullable<Parameters<ExtensionContext['ui']['setEditorComponent']>[0]>;
 
 function elapsed(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));
@@ -43,19 +42,15 @@ export function renderGoalIndicator(rows: string[], width: number, label: string
 }
 
 export function createGoalUI(read: () => { goal: Goal | undefined; running: boolean }) {
-  let factory: EditorFactory | undefined;
-  let previousFactory: EditorFactory | undefined;
+  let unwrap: ReturnType<typeof wrapEditor> | undefined;
   let tui: TUI | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
 
   function update(ctx: ExtensionContext): void {
     if (!ctx.hasUI || ctx.mode !== 'tui') return;
-    if (!factory) {
-      previousFactory = ctx.ui.getEditorComponent();
-      factory = (terminal, theme, keybindings) => {
+    if (!unwrap) {
+      unwrap = wrapEditor(ctx, (editor, terminal) => {
         tui = terminal;
-        const editor = previousFactory?.(terminal, theme, keybindings) ??
-          new CustomEditor(terminal, theme, keybindings, { embedWorkingStatus: true });
         const render = editor.render.bind(editor);
         editor.render = (width) => {
           const rows = render(width);
@@ -63,9 +58,7 @@ export function createGoalUI(read: () => { goal: Goal | undefined; running: bool
           return goal ? renderGoalIndicator(rows, width, formatGoalIndicator(goal),
             text => ctx.ui.theme.fg('accent', text), editor.borderColor ?? (text => text)) : rows;
         };
-        return editor;
-      };
-      ctx.ui.setEditorComponent(factory);
+      });
     }
     const { goal, running } = read();
     if (goal?.status === 'active' && running && !timer) {
@@ -81,10 +74,8 @@ export function createGoalUI(read: () => { goal: Goal | undefined; running: bool
   function dispose(ctx: ExtensionContext): void {
     if (timer) clearInterval(timer);
     timer = undefined;
-    if (factory && ctx.hasUI && ctx.mode === 'tui' && ctx.ui.getEditorComponent() === factory) {
-      ctx.ui.setEditorComponent(previousFactory);
-    }
-    factory = previousFactory = undefined;
+    unwrap?.(ctx);
+    unwrap = undefined;
     tui = undefined;
   }
 

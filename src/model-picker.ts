@@ -1,17 +1,18 @@
 import { ModelSelectorComponent, type ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
 import { findModelRef } from './shared.ts';
 
-export async function pickNamingModel(ctx: ExtensionCommandContext, current: string): Promise<string | undefined> {
-  if (!ctx.hasUI) throw new Error('Usage: /auto-name model <provider/model|current>');
+export const EFFORTS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
+
+export async function pickModel(ctx: ExtensionCommandContext, current: string, command: string): Promise<string | undefined> {
+  if (!ctx.hasUI) throw new Error(`Usage: /${command} model <provider/model|current>`);
   if (ctx.mode !== 'tui') {
     const followChat = 'current (chat model)';
     const models = ctx.modelRegistry.getAvailable().map(model => `${model.provider}/${model.id}`);
-    const selected = await ctx.ui.select('Naming model', [followChat, ...new Set(models)]);
+    const selected = await ctx.ui.select(`Choose model for ${command}`, [followChat, ...new Set(models)]);
     return selected === followChat ? 'current' : selected;
   }
 
   const selectedModel = current === 'current' ? ctx.model : findModelRef(ctx.modelRegistry, current);
-  // ModelSelectorComponent calls only these four runtime methods.
   type Runtime = ConstructorParameters<typeof ModelSelectorComponent>[2];
   const runtime: Pick<Runtime, 'getAvailableSnapshot' | 'getModel' | 'refresh' | 'getError'> = {
     getAvailableSnapshot: () => ctx.modelRegistry.getAvailable(),

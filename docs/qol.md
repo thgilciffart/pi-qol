@@ -1,13 +1,13 @@
 # Bundle settings reference
 
-`/qol` turns the bundled features on and off. Every feature starts on.
+`/qol` turns the bundled features on and off. All features except [autocomplete](../README.md#autocomplete) start on.
 
 ## Feature IDs
 
 | Tab | Feature IDs |
 | --- | --- |
 | Threads | `threads`, `auto-name`, `navigator`, `trim`, `ephemeral` |
-| Agent | `goal`, `continue`, `thinking`, `ask-questions` |
+| Agent | `goal`, `continue`, `thinking`, `ask-questions`, `autocomplete` |
 | Display | `preview`, `status-line`, `code-blocks`, `metrics` |
 | Tools | `export`, `plugins` |
 
@@ -23,7 +23,7 @@ A disabled feature loses its commands, tools, and shortcuts at the next reload. 
 | `/qol off <feature>` | Turns a feature off. `disable` also works. |
 | `/qol on domain:<tab>` | Turns on every feature in a tab. |
 | `/qol off domain:<tab>` | Turns off every feature in a tab. |
-| `/qol reset` | Turns every feature on. |
+| `/qol reset` | Restores the defaults, including autocomplete off. |
 
 `threads` is the Thread pickers feature. `domain:threads` is the whole Threads tab.
 
@@ -44,7 +44,7 @@ Saving reloads Pi. If Pi is busy, run `/reload` yourself later.
 | Escape | Close. Press it again to discard unsaved changes. |
 | Ctrl+C | Discard changes and close. |
 
-Settings rows open the editors for automatic naming, the status line, response metrics, and plugins. Those editors save on their own. A settings row only works when its feature is loaded.
+Settings rows open the editors for automatic naming, autocomplete, the status line, response metrics, and plugins. Those editors save on their own. A settings row only works when its feature is loaded.
 
 ## Storage
 
@@ -60,4 +60,4 @@ Settings live in `~/.pi/agent/pi-qol/qol.json`:
 }
 ```
 
-A missing feature key means on. An invalid file shows a warning and pi-qol uses defaults. Saving or `/qol reset` first copies the invalid file to `qol.json.invalid-<timestamp>`.
+A missing feature key uses its default. Enabling the whole Agent tab also enables autocomplete and its extra model requests. An invalid file shows a warning and pi-qol uses defaults. Saving or `/qol reset` first copies the invalid file to `qol.json.invalid-<timestamp>`.

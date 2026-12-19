@@ -28,7 +28,7 @@ export default function qolCommand(pi: ExtensionAPI, options: QolCommandOptions 
   function reportLoadError(ctx: ExtensionContext): void {
     if (!options.loadError || errorReported || !ctx.hasUI) return;
     errorReported = true;
-    ctx.ui.notify(`${options.loadError}\nAll features are on. Fix the file or run /qol reset.`, 'warning');
+    ctx.ui.notify(`${options.loadError}\nUsing default settings. Fix the file or run /qol reset.`, 'warning');
   }
 
   pi.on('session_start', (_event, ctx) => reportLoadError(ctx));
@@ -70,11 +70,11 @@ export default function qolCommand(pi: ExtensionAPI, options: QolCommandOptions 
   async function reset(ctx: ExtensionCommandContext): Promise<void> {
     const loaded = await loadQolConfig(configPath);
     if (loaded.status !== 'invalid' && sameFeatures(loaded.config, defaultQolConfig())) {
-      ctx.ui.notify('All features are already on.', 'info');
+      ctx.ui.notify('Already using default settings.', 'info');
       return;
     }
     await persist(defaultQolConfig(), ctx, loaded.status === 'invalid');
-    ctx.ui.notify('All features on.', 'info');
+    ctx.ui.notify('Default settings restored.', 'info');
     await reload(ctx);
   }
 

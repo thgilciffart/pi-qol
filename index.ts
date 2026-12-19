@@ -3,6 +3,7 @@ import { getAgentDir, type ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import ephemeral from './src/ephemeral.ts';
 import betterExport from './src/export/index.ts';
 import metrics from './src/metrics.ts';
+import autocomplete from './src/autocomplete.ts';
 import goal from './src/goal.ts';
 import threads from './src/threads.ts';
 import navigator from './src/navigator.ts';
@@ -25,6 +26,7 @@ const MODULES: Record<FeatureId, (pi: ExtensionAPI) => void> = {
   export: betterExport,
   metrics,
   goal,
+  autocomplete,
   threads,
   navigator,
   trim,

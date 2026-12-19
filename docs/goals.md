@@ -52,7 +52,7 @@ Automatic compaction keeps the goal running. A cancelled compaction pauses it, a
 
 - `get_goal` returns the goal and remaining tokens.
 - `create_goal` takes `objective` and optional `token_budget`. The agent uses it only when you ask for a goal.
-- `update_goal` sets `active`, `complete`, `blocked`, or `paused`. The agent must show evidence before `complete`. It can set `blocked` only after the same blocker lasts three turns.
+- `update_goal` sets `active`, `complete`, `blocked`, or `paused`. The agent must show evidence before `complete`. The tool rejects `blocked` before three goal turns. The agent judges whether the same blocker persisted for all three.
 
 ## Token usage
 

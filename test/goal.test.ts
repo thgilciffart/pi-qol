@@ -64,6 +64,15 @@ function harness(manager = SessionManager.inMemory()) {
 }
 
 describe('/goal', () => {
+  test('ignores an invalid latest goal without reviving an earlier goal', async () => {
+    const h = harness();
+    await h.run('Original');
+    h.manager.appendCustomEntry(GOAL_ENTRY, { ...await h.state(), status: 'bogus' });
+    const reopened = harness(h.manager);
+    await reopened.emit('session_start');
+    expect(await reopened.state()).toBeNull();
+  });
+
   test('create_goal persists the complete initial state only once', async () => {
     const h = harness();
     await h.tool('create_goal', { objective: 'Finish the task', token_budget: 1000 });
@@ -142,7 +151,7 @@ describe('/goal', () => {
     await h.begin(false, 'you can use subagents btw');
     await h.tool('update_goal', { status: 'active' });
     expect(await h.state()).toMatchObject({ status: 'active', objective: 'Fix it', tokenBudget: 100, tokensUsed: 18, turns: 1 });
-    await expect(h.tool('update_goal', { status: 'blocked' })).rejects.toThrow('three');
+    await expect(h.tool('update_goal', { status: 'blocked' })).rejects.toThrow('3 consecutive goal turns');
     await h.emit('tool_execution_end');
     expect(await h.settle()).toBeUndefined();
     await h.handoff();
@@ -441,7 +450,7 @@ describe('/goal', () => {
     await h.run('Fix it');
     await h.begin();
     for (let turn = 1; turn < 3; turn++) {
-      await expect(h.tool('update_goal', { status: 'blocked' })).rejects.toThrow('three');
+      await expect(h.tool('update_goal', { status: 'blocked' })).rejects.toThrow('3 consecutive goal turns');
       await h.emit('tool_execution_end');
       await h.settle();
       await h.emit('agent_start');
@@ -452,7 +461,7 @@ describe('/goal', () => {
     expect(await h.settle()).toBeUndefined();
     await h.begin(false, 'Try subagents for the remaining work');
     await h.tool('update_goal', { status: 'active' });
-    await expect(h.tool('update_goal', { status: 'blocked' })).rejects.toThrow('three');
+    await expect(h.tool('update_goal', { status: 'blocked' })).rejects.toThrow('3 consecutive goal turns');
   });
 });
 

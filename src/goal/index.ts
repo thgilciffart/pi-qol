@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import { createGoalUI } from './ui.ts';
-import { validateBudget, validateObjective, type Goal, type GoalStatus } from './model.ts';
+import { MIN_BLOCKED_TURNS, readGoal, validateBudget, validateObjective, type Goal, type GoalStatus } from './model.ts';
 import { formatGoal } from './format.ts';
-import { CONTINUE_REQUEST, RECOVERY_REQUEST, goalInstructions, CREATE_GOAL_DESCRIPTION, UPDATE_GOAL_DESCRIPTION } from './prompts.ts';
+import { BLOCKED_RULE, CONTINUE_REQUEST, RECOVERY_REQUEST, goalInstructions, CREATE_GOAL_DESCRIPTION, UPDATE_GOAL_DESCRIPTION } from './prompts.ts';
 import { parseGoalCommand } from './commands.ts';
 import { initialRunState } from './state.ts';
 import { completions, errorMessage } from '../shared.ts';
@@ -232,7 +232,7 @@ export default function goals(pi: ExtensionAPI): void {
           ? 'Use status active first when new user guidance authorizes continuing.'
           : 'This status does not accept that update.'));
       }
-      if (args.status === 'blocked' && goal.turns < 3) throw new Error('Mark blocked only after the same blocker lasts at least three goal turns.');
+      if (args.status === 'blocked' && goal.turns < MIN_BLOCKED_TURNS) throw new Error(BLOCKED_RULE);
       setStatus(args.status, ctx);
       return response();
     },
@@ -242,11 +242,10 @@ export default function goals(pi: ExtensionAPI): void {
     cancelContinuation();
     goal = undefined;
     run = initialRunState();
-    for (const entry of ctx.sessionManager.getBranch()) {
-      if (entry.type === 'custom' && entry.customType === GOAL_ENTRY) {
-        run.hasGoalHistory = true;
-        goal = entry.data ? { ...entry.data as Goal } : undefined;
-      }
+    const entry = ctx.sessionManager.getBranch().findLast(item => item.type === 'custom' && item.customType === GOAL_ENTRY);
+    if (entry?.type === 'custom') {
+      run.hasGoalHistory = true;
+      goal = readGoal(entry.data);
     }
     if (goal?.status === 'active') setStatus('paused', ctx);
     else refresh(ctx);

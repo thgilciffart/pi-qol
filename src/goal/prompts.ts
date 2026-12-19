@@ -1,4 +1,6 @@
-import type { Goal } from './model.ts';
+import { MIN_BLOCKED_TURNS, type Goal } from './model.ts';
+
+export const BLOCKED_RULE = `Mark blocked only after the same blocker lasts at least ${MIN_BLOCKED_TURNS} consecutive goal turns with no useful action left.`;
 
 export const CONTINUE_REQUEST = 'Continue from the latest result according to the current goal state. Take the next useful action without repeating the goal or a full status recap.';
 export const RECOVERY_REQUEST = 'The previous response ended without tool calls while the goal is still active. Take the next concrete action instead of repeating a status recap or announcing that you are resuming. If the objective is achieved, verify it and call update_goal with status complete. For blockers, follow the goal instructions.';
@@ -22,7 +24,7 @@ export function goalInstructions(goal: Goal): string {
     'After compaction, reorient briefly if needed. Report progress for new findings, decisions, or blockers. Repeated status recaps are not progress. ' +
     'Before calling update_goal with status complete, check every requirement and confirm no required work remains. ' +
     'Do not redefine success around partial work. Do not mark complete because the budget is nearly exhausted. ' +
-    'Call update_goal with status blocked only after the same real blocker lasts at least three consecutive goal turns and no useful action remains. ' +
+    BLOCKED_RULE + ' ' +
     'Resuming resets that count. Pause only when the user clearly wants to stop or take a break, even without the word pause. Explain the pause. ' +
     'Do not pause because work is hard, slow, incomplete, needs a decision, or seems exhausted. Use blocked for real blockers. ' +
     'Ordinary user messages, corrections, questions, and guidance about methods, tools, or subagents steer the goal. They must not pause it. ' +
@@ -31,4 +33,4 @@ export function goalInstructions(goal: Goal): string {
 }
 
 export const CREATE_GOAL_DESCRIPTION = 'Create a goal only when the user explicitly asks for one. Do not infer goals from ordinary tasks. Set token_budget only when the user explicitly asks. Fails if an unfinished goal exists.';
-export const UPDATE_GOAL_DESCRIPTION = 'Mark complete only when evidence shows every requirement is met. Mark blocked only after the same blocker lasts at least three consecutive goal turns with no useful action left. Pause only when the user clearly wants to stop or take a break. Ordinary messages and guidance about tools or subagents must not pause the goal. Set status active to resume a paused or blocked goal when a new user message directs more work or gives guidance, even without the word resume. Do not ask for resume confirmation then. Never resume on your own or change budgets. Report final token usage when a budgeted goal completes.';
+export const UPDATE_GOAL_DESCRIPTION = 'Mark complete only when evidence shows every requirement is met. ' + BLOCKED_RULE + ' Pause only when the user clearly wants to stop or take a break. Ordinary messages and guidance about tools or subagents must not pause the goal. Set status active to resume a paused or blocked goal when a new user message directs more work or gives guidance, even without the word resume. Do not ask for resume confirmation then. Never resume on your own or change budgets. Report final token usage when a budgeted goal completes.';

@@ -42,6 +42,10 @@ export function describeTaskUpdate(args: TaskUpdateParams): string[] {
   if (args.status !== undefined) changes.push(`status ${args.status}`);
   if (args.subject !== undefined) changes.push('subject');
   if (args.description !== undefined) changes.push('description');
+  if (args.group !== undefined) {
+    const group = args.group.trim();
+    changes.push(group ? `group ${group}` : 'clear group');
+  }
   if (args.activeForm !== undefined) changes.push('activeForm');
   if (args.owner !== undefined) changes.push(`owner ${args.owner.trim()}`);
   if (args.addBlocks && args.addBlocks.length > 0) changes.push(`blocks ${formatIds(args.addBlocks)}`);
@@ -60,6 +64,7 @@ export function formatTaskList(state: TaskState): string {
   const lines = [`Tasks (${open} open, ${done} done):`];
   for (const task of tasks) {
     const parts = [`#${task.id} [${task.status}] ${task.subject}`];
+    if (task.group) parts.push(`group: ${task.group}`);
     if (task.activeForm) parts.push(`active: ${task.activeForm}`);
     if (task.owner) parts.push(`owner: ${task.owner}`);
     if (task.blockedBy.length > 0) parts.push(`blocked by ${formatIds(task.blockedBy)}`);
@@ -71,6 +76,7 @@ export function formatTaskList(state: TaskState): string {
 export function formatTaskDetails({ state, task }: { state: TaskState; task: Task }): string {
   const lines = [`#${task.id} [${task.status}] ${task.subject}`];
   if (task.description) lines.push(`Description: ${task.description}`);
+  if (task.group) lines.push(`Group: ${task.group}`);
   if (task.activeForm) lines.push(`Active form: ${task.activeForm}`);
   if (task.owner) lines.push(`Owner: ${task.owner}`);
   if (task.blocks.length > 0) lines.push(`Blocks: ${formatIds(task.blocks)}`);

@@ -18,13 +18,24 @@ Alt+T toggles the widget from the editor. Pi reserves Ctrl+T for thinking, so th
 
 ## Widget
 
-The task list appears above the editor:
+While tasks exist and the agent runs, the widget shows a live Braille spinner header with elapsed time and live output tokens, attached directly to the task tree above the editor (hiding Pi's duplicate border `Working for …` indicator until tasks finish or are hidden with Alt+T; when no tasks exist, Pi's normal border timer stays shown):
 
 ```text
-└  ■ Choose a date, time, and location for the picnic
-   □ Plan the food and drink list › blocked by #1
+⠋ Comparing Saturday weather & park availability… (14s · ↓ 1.4k tokens · Alt+T to hide)
+├  Planning (0/2)
+│  ■ Choose a date, time, and location for the picnic
+│  □ Plan the food and drink list › blocked by #1
+└  Logistics (1/1)
    ✔ Prepare gear and send invitations
 ```
+
+When no tasks have a `group`, the list renders as a single flat tree (`└  ■ …`, `   □ …`, `   ✔ …`). When tasks set `group`, they appear under section headers with `(done/total)` counts.
+
+The live header summarizes what the agent is doing with **zero extra model calls**:
+1. Active tool call (for example `Reading tasks/ui.ts…`, `Editing ui.ts…`, `Running bun test…`),
+2. Latest short heading (`**Heading**` or `### Heading`) streamed in the model's thinking block,
+3. Active task's `activeForm` (or `subject`),
+4. Phase fallback (`Thinking…`, `Responding…`, `Working…`).
 
 | Status | Glyph | Style |
 | --- | --- | --- |
@@ -32,18 +43,16 @@ The task list appears above the editor:
 | `pending` | `□` | Muted glyph, normal subject, dim `› blocked by #1, #2` when incomplete tasks block it |
 | `completed` | `✔` | Success color, dim strikethrough subject |
 
-The first line starts with a dim `└  ` tree connector and later lines are indented three spaces. Subjects are flattened to one line and stripped of terminal controls. Every line fits the widget width.
+Subjects and group headers are flattened to one line and stripped of terminal controls. Every line fits the widget width, and total rows never exceed 10 (including the live header and any `… +N more (done/open)` overflow row).
 
-The widget shows at most 8 tasks and never takes more than 9 rows. When there are more than 8 tasks, it shows all `in_progress` tasks first, then `pending`, then the most recent `completed` tasks, and adds a dim `… +N more (done/open)` summary row.
-
-When the task list is empty the widget disappears. The footer shows `Alt+T to hide tasks` while the widget is visible, or `1/3 tasks · Alt+T to show` while it is hidden.
+When idle with open tasks, the top row shows `Tasks (done/total · Alt+T to hide)`. When idle with no tasks (or hidden via Alt+T), the widget disappears without adding anything to the status line.
 
 ## Model tools
 
 | Tool | Parameters | Behavior |
 | --- | --- | --- |
-| `task_create` | `subject`, optional `description`, `activeForm`, `metadata` | Creates a pending task with the next sequential id (`"1"`, `"2"`, ...). |
-| `task_update` | `taskId`, optional `status`, `subject`, `description`, `activeForm`, `owner`, `addBlocks`, `addBlockedBy`, `metadata` | Updates fields, status, dependencies, or metadata. `status: "deleted"` removes the task. |
+| `task_create` | `subject`, optional `description`, `group`, `activeForm`, `metadata` | Creates a pending task with the next sequential id (`"1"`, `"2"`, ...). |
+| `task_update` | `taskId`, optional `status`, `subject`, `description`, `group`, `activeForm`, `owner`, `addBlocks`, `addBlockedBy`, `metadata` | Updates fields, status, group, dependencies, or metadata. `status: "deleted"` removes the task. |
 | `task_get` | `taskId` | Returns one task with its details and open blockers. |
 | `task_list` | none | Lists every task with ids, statuses, subjects, and open blockers. |
 
@@ -69,14 +78,6 @@ The task list is saved in `pi-qol-tasks` session entries and restored on session
 When every task is `completed`, the list clears automatically at the end of the turn (`agent_end` / `agent_settled`), matching Claude Code. If any task is still `pending` or `in_progress`, the list stays across turns and session reloads.
 
 While tasks exist, a hidden context reminder with the current ids, statuses, subjects, and open blockers is prepended on every request, so compaction cannot make the agent lose track of open tasks. With no tasks, the reminder is omitted.
-
-## Working message
-
-While a task is `in_progress`, the working message uses its `activeForm`, or its subject when no active form is set. The label is flattened to one line and truncated to 60 characters.
-
-- With the working timer on, the editor shows `Running unit tests (12s, esc to interrupt)` and updates as soon as the active form changes.
-- With the working timer off (`/qol off working-timer`), the tasks feature sets the working message itself while the agent streams and clears it when the turn ends.
-- With no `in_progress` task, the normal `Working for 12s (esc to interrupt)` message remains.
 
 ## RPC and host integration
 

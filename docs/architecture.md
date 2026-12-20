@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | Bundle settings | [`src/qol/index.ts`](../src/qol/index.ts) | `features.ts` lists features and tabs. `config.ts` stores switches. `editor.ts` draws the editor. `registry.ts` lets Ctrl+E reuse feature commands. | `/qol` |
 | Goals | [`src/goal/index.ts`](../src/goal/index.ts) | `model.ts` saved data, `state.ts` run state, `commands.ts` parsing, `prompts.ts` agent text, `format.ts` formatting, `ui.ts` editor indicator. | `/goal`, `create_goal`, `get_goal`, `update_goal` |
-| Tasks | [`src/tasks/index.ts`](../src/tasks/index.ts) | `schema.ts` TypeBox schemas, `model.ts` task state and transitions, `commands.ts` parsing and formatting, `prompts.ts` agent text and context reminder, `ui.ts` widget and tool renderers. | `/tasks`, Alt+T, `task_create`, `task_update`, `task_get`, `task_list` |
+| Tasks | [`src/tasks/index.ts`](../src/tasks/index.ts) | `schema.ts` TypeBox schemas, `model.ts` task state and transitions, `activity.ts` zero-cost live summaries and token formatting, `commands.ts` parsing and formatting, `prompts.ts` agent text and context reminder, `ui.ts` live header, grouped/flat widget, and tool renderers. | `/tasks`, Alt+T, `task_create`, `task_update`, `task_get`, `task_list` |
 | Automatic names | [`src/auto-name.ts`](../src/auto-name.ts) | [`model-picker.ts`](../src/model-picker.ts) wraps Pi's model picker. | `/auto-name` |
 | Autocomplete | [`src/autocomplete.ts`](../src/autocomplete.ts) | Shares the editor with goals and the model picker with automatic naming. | `/autocomplete` |
 | Plugins | [`src/plugins/index.ts`](../src/plugins/index.ts) | `draft.ts` holds unsaved edits. `native-picker.ts` wraps Pi's resource picker. `compact-list.ts` draws the list. | `/plugins` |
@@ -18,7 +18,7 @@
 | Trim | [`src/trim.ts`](../src/trim.ts) | `planTrim` and `applyTrim` work out what to cut. `trimSession` backs up and rewrites the session through Pi's private `SessionManager` fields. `setTreeKeyHook` wraps Pi's tree picker so Alt+T runs `/trim <id>`. | Alt+T in `/tree` |
 | Ephemeral chats | [`src/ephemeral.ts`](../src/ephemeral.ts) | Sets Pi's private session fields so history stays in memory. `saveSessionToDisk` writes it to a file for `/save`. | `/ephemeral`, `/save`, Alt+P |
 | LaTeX | [`src/latex.ts`](../src/latex.ts) | `markdown.ts` shares the block and inline renderers with code cards. `latex-worker.mjs` typesets display and inline equations off the UI thread. | `/latex` |
-| Working timer | [`src/working-timer.ts`](../src/working-timer.ts) | Updates Pi’s working message once per second. [`working-label.ts`](../src/working-label.ts) shares the active task label with tasks. | None |
+| Working timer | [`src/working-timer.ts`](../src/working-timer.ts) | Updates Pi’s working message once per second. | None |
 | Response statistics | [`src/metrics.ts`](../src/metrics.ts) | `metrics/config.ts` and `metrics/editor.ts` hold the layout settings. | `/metrics` |
 | Code blocks | [`src/code-blocks.ts`](../src/code-blocks.ts) | [`typst-highlight.ts`](../src/typst-highlight.ts) highlights Typst. | None |
 | Interrupted turns | [`src/continue.ts`](../src/continue.ts) | None. | `/continue`, Ctrl+Alt+C |
@@ -27,7 +27,7 @@
 | HTML export | [`src/export/index.ts`](../src/export/index.ts) | `target.ts` picks the path. `native-export.ts` wraps Pi's exporter. Other files handle theme, redaction, math, and printing. | `/better-export` |
 | Questionnaires | [`src/ask-questions/index.ts`](../src/ask-questions/index.ts) | `extension.ts` registers the tool. `questions.ts` and `schema.ts` define answers. `fallback.ts` uses dialogs outside the terminal UI. `ui/` draws the questionnaire. | `ask_user` |
 
-[`src/shared.ts`](../src/shared.ts) has small helpers that several features use. [`src/working-label.ts`](../src/working-label.ts) coordinates the working message between tasks and the working timer.
+[`src/shared.ts`](../src/shared.ts) has small helpers that several features use.
 
 `src/goal.ts` and `src/goal-ui.ts` keep old import paths. The code lives in `src/goal/`.
 

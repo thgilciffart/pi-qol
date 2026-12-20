@@ -1,8 +1,16 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import type { Theme } from '@earendil-works/pi-coding-agent';
 import { visibleWidth } from '@earendil-works/pi-tui';
 import { Value } from 'typebox/value';
 import tasks, { TASKS_ENTRY } from '../src/tasks/index.ts';
+import {
+  appendThinkingTail,
+  describeToolActivity,
+  extractThinkingSummary,
+  formatCompactTokens,
+  formatHeaderMeta,
+  resolveHeaderSummary,
+} from '../src/tasks/activity.ts';
 import {
   activeTask,
   allTasksCompleted,
@@ -29,7 +37,10 @@ import { tasksContext } from '../src/tasks/prompts.ts';
 import { TaskToolDetailsSchema } from '../src/tasks/schema.ts';
 import {
   MAX_VISIBLE_TASKS,
+  MAX_WIDGET_LINES,
+  SPINNER_FRAMES,
   createTaskWidget,
+  renderHeaderLine,
   renderPlainTaskLines,
   renderTaskCreateCall,
   renderTaskGetCall,
@@ -37,21 +48,10 @@ import {
   renderTaskLines,
   renderTaskToolResult,
   renderTaskUpdateCall,
-  taskStatusText,
+  renderTaskWidgetLines,
 } from '../src/tasks/ui.ts';
-import {
-  getWorkingLabel,
-  setWorkingLabel,
-  setWorkingTimerActive,
-  subscribeWorkingLabel,
-} from '../src/working-label.ts';
 import workingTimer from '../src/working-timer.ts';
 import { strip } from './status-line/helpers.ts';
-
-afterEach(() => {
-  setWorkingLabel(undefined);
-  setWorkingTimerActive(false);
-});
 
 const COLOR_CODES: Record<string, number> = {
   accent: 33,
@@ -478,7 +478,7 @@ describe('task UI rendering', () => {
   test('widget component reads current tasks and exposes dispose', () => {
     const { theme } = taskTheme();
     let tasksList = listTasks(buildTasks([{ subject: 'First' }]));
-    const widget = createTaskWidget({ read: () => tasksList, theme });
+    const widget = createTaskWidget({ read: () => ({ tasks: tasksList }), theme });
     expect(strip(widget.render(80)[0]!)).toContain('First');
     tasksList = listTasks(buildTasks([{ subject: 'Second', status: 'in_progress' }]));
     expect(strip(widget.render(80)[0]!)).toContain('Second');
@@ -486,13 +486,156 @@ describe('task UI rendering', () => {
     widget.dispose();
   });
 
-  test('footer status text reflects visibility and completion counts', () => {
-    expect(taskStatusText({ tasks: [], visible: true })).toBeUndefined();
-    const pending = buildTasks([{ subject: 'A' }, { subject: 'B' }]).tasks;
-    expect(taskStatusText({ tasks: pending, visible: true })).toBe('Alt+T to hide tasks');
-    expect(taskStatusText({ tasks: pending, visible: false })).toBe('2 tasks · Alt+T to show');
-    const mixed = buildTasks([{ subject: 'A', status: 'completed' }, { subject: 'B' }]).tasks;
-    expect(taskStatusText({ tasks: mixed, visible: false })).toBe('1/2 tasks · Alt+T to show');
+  test('renders Claude Code-style live header with elapsed time, tokens, and uniform-width spinner frames', () => {
+    const { theme } = taskTheme();
+    for (const frame of SPINNER_FRAMES) {
+      expect(visibleWidth(frame)).toBe(1);
+      expect(/\p{Emoji}/u.test(frame)).toBe(false);
+    }
+    const state = buildTasks([
+      { subject: 'Choose a date', status: 'in_progress' },
+      { subject: 'Plan food' },
+    ]);
+    const lines = renderTaskWidgetLines(
+      {
+        tasks: listTasks(state),
+        header: {
+          frameIndex: 3,
+          summary: 'Choosing a date…',
+          elapsedMs: 10_000,
+          outputTokens: 1_000,
+          hint: 'Alt+T to hide',
+        },
+      },
+      100,
+      theme,
+    );
+    expect(lines).toHaveLength(3);
+    expect(strip(lines[0]!)).toBe(`${SPINNER_FRAMES[3]} Choosing a date… (10s · ↓ 1.0k tokens · Alt+T to hide)`);
+    expect(strip(lines[0]!)).not.toContain('esc to interrupt');
+    expect(strip(lines[1]!)).toBe('└  ■ Choose a date');
+    expect(strip(lines[2]!)).toBe('   □ Plan food');
+
+    const idleWithHint = renderTaskWidgetLines(
+      { tasks: listTasks(state), idleHint: 'Alt+T to hide' },
+      100,
+      theme,
+    );
+    expect(strip(idleWithHint[0]!)).toBe('Tasks (0/2 · Alt+T to hide)');
+    expect(strip(idleWithHint[1]!)).toBe('└  ■ Choose a date');
+
+    const headerOnly = renderTaskWidgetLines(
+      {
+        tasks: [],
+        header: {
+          frameIndex: 0,
+          summary: 'Reading ui.ts…',
+          elapsedMs: 3_000,
+          outputTokens: 0,
+        },
+      },
+      80,
+      theme,
+    );
+    expect(headerOnly).toHaveLength(1);
+    expect(strip(headerOnly[0]!)).toBe(`${SPINNER_FRAMES[0]} Reading ui.ts… (3s)`);
+    expect(strip(renderHeaderLine({
+      frameIndex: 1,
+      summary: 'Working…',
+      elapsedMs: 65_000,
+      outputTokens: 420,
+    }, theme))).toBe(`${SPINNER_FRAMES[1]} Working… (1m 5s · ↓ 420 tokens)`);
+
+    // Wide terminals show full long summaries without cutting off at 38 chars;
+    // narrow terminals trim only the summary so the time/tokens metadata stays visible.
+    const longSummary = 'Running sleep 60 && echo "wait complete and checking all remaining picnic supplies"…';
+    const wide = strip(renderHeaderLine({
+      frameIndex: 0,
+      summary: longSummary,
+      elapsedMs: 16_000,
+      outputTokens: 678,
+      hint: 'Alt+T to hide',
+    }, theme, 160));
+    expect(wide).toContain(longSummary);
+    expect(wide).toContain('(16s · ↓ 678 tokens · Alt+T to hide)');
+
+    const narrow = strip(renderHeaderLine({
+      frameIndex: 0,
+      summary: longSummary,
+      elapsedMs: 16_000,
+      outputTokens: 678,
+      hint: 'Alt+T to hide',
+    }, theme, 70));
+    expect(visibleWidth(narrow)).toBeLessThanOrEqual(70);
+    expect(narrow).toEndWith('(16s · ↓ 678 tokens · Alt+T to hide)');
+    expect(narrow).toContain('…');
+  });
+
+  test('renders multiple group headers with counts and enforces MAX_WIDGET_LINES on overflow', () => {
+    const { theme } = taskTheme();
+    let state = clearTasks();
+    state = addTask(state, 'Choose a date', { group: 'Planning' }).state;
+    state = addTask(state, 'Plan food', { group: 'Planning' }).state;
+    state = addTask(state, 'Send invites', { group: 'Logistics' }).state;
+    state = updateTask(state, { taskId: parseTaskId('1'), status: 'in_progress' }).state;
+    state = updateTask(state, { taskId: parseTaskId('3'), status: 'completed' }).state;
+
+    const lines = renderTaskWidgetLines(
+      {
+        tasks: listTasks(state),
+        header: {
+          frameIndex: 0,
+          summary: 'Comparing weather…',
+          elapsedMs: 14_000,
+          outputTokens: 1_400,
+          hint: 'Alt+T to hide',
+        },
+      },
+      100,
+      theme,
+    );
+    expect(lines.map(strip)).toEqual([
+      `${SPINNER_FRAMES[0]} Comparing weather… (14s · ↓ 1.4k tokens · Alt+T to hide)`,
+      '├  Planning (0/2)',
+      '│  ■ Choose a date',
+      '│  □ Plan food',
+      '└  Logistics (1/1)',
+      '   ✔ Send invites',
+    ]);
+
+    const plainGrouped = renderPlainTaskLines(listTasks(state));
+    expect(plainGrouped).toEqual([
+      'Planning (0/2)',
+      '  ■ Choose a date',
+      '  □ Plan food',
+      'Logistics (1/1)',
+      '  ✔ Send invites',
+    ]);
+
+    // Overflow with many grouped tasks stays <= MAX_WIDGET_LINES.
+    let large = clearTasks();
+    for (let i = 1; i <= 12; i++) {
+      large = addTask(large, `Item ${i}`, { group: `Phase ${Math.ceil(i / 3)}` }).state;
+    }
+    large = updateTask(large, { taskId: parseTaskId('10'), status: 'in_progress' }).state;
+    const capped = renderTaskWidgetLines(
+      {
+        tasks: listTasks(large),
+        header: {
+          frameIndex: 2,
+          summary: 'Working…',
+          elapsedMs: 5_000,
+          outputTokens: 200,
+          hint: 'Alt+T to hide',
+        },
+      },
+      100,
+      theme,
+    );
+    expect(capped.length).toBeLessThanOrEqual(MAX_WIDGET_LINES);
+    const renderedText = capped.map(strip).join('\n');
+    expect(renderedText).toContain('Item 10');
+    expect(renderedText).toContain('… +');
   });
 
   test('renders plain lines without ANSI codes for RPC hosts', () => {
@@ -544,6 +687,7 @@ function extensionHarness(options: { hasUI?: boolean; mode?: string; branch?: un
   const widgetCalls: Array<{ key: string; content: unknown; options?: unknown }> = [];
   const statuses: Array<{ key: string; text: string | undefined }> = [];
   const workingMessages: Array<string | undefined> = [];
+  const workingVisibilities: boolean[] = [];
   const notifications: Array<{ message: string; type?: string }> = [];
   const { theme } = taskTheme();
   const pi = {
@@ -572,6 +716,9 @@ function extensionHarness(options: { hasUI?: boolean; mode?: string; branch?: un
       },
       setWorkingMessage: (text?: string) => {
         workingMessages.push(text);
+      },
+      setWorkingVisible: (visible: boolean) => {
+        workingVisibilities.push(visible);
       },
       notify: (message: string, type?: string) => {
         notifications.push({ message, type });
@@ -620,6 +767,7 @@ function extensionHarness(options: { hasUI?: boolean; mode?: string; branch?: un
     widgetCalls,
     statuses,
     workingMessages,
+    workingVisibilities,
     notifications,
     emit,
     callTool,
@@ -638,7 +786,7 @@ describe('tasks extension', () => {
     expect(h.commands.get('tasks').getArgumentCompletions('sh')).toEqual([{ value: 'show', label: 'show' }]);
   });
 
-  test('tool calls mutate state, persist entries, and update the widget and footer', async () => {
+  test('tool calls mutate state, persist entries, and update the widget without touching the status line', async () => {
     const h = extensionHarness();
     await h.emit('session_start');
 
@@ -650,7 +798,7 @@ describe('tasks extension', () => {
     expect(created.content[0].text).toBe('Created task #1: Write tests');
     expect(h.latestState()!.tasks).toHaveLength(1);
     expect(h.latestState()!.tasks[0]!.metadata).toEqual({ area: 'qa' });
-    expect(h.statuses.at(-1)).toEqual({ key: 'pi-qol-tasks', text: 'Alt+T to hide tasks' });
+    expect(h.statuses).toEqual([]);
     expect(h.widgetCalls.at(-1)!.options).toEqual({ placement: 'aboveEditor' });
     expect(typeof h.widgetCalls.at(-1)!.content).toBe('function');
 
@@ -684,10 +832,11 @@ describe('tasks extension', () => {
     const factory = h.widgetCalls.at(-1)!.content as (tui: unknown, theme: Theme) => { render(width: number): string[] };
     let renders = 0;
     const component = factory({ requestRender: () => { renders++; } }, h.theme);
-    expect(strip(component.render(80)[0]!)).toContain('First task');
+    expect(strip(component.render(80)[0]!)).toBe('Tasks (0/1 · Alt+T to hide)');
+    expect(strip(component.render(80)[1]!)).toContain('First task');
     await h.callTool('task_update', { taskId: '1', status: 'in_progress' });
     expect(renders).toBe(1);
-    expect(strip(component.render(80)[0]!)).toContain('■');
+    expect(strip(component.render(80)[1]!)).toContain('■');
   });
 
   test('restores state on session_start and session_tree and clears on shutdown', async () => {
@@ -696,7 +845,7 @@ describe('tasks extension', () => {
     const h = extensionHarness({ branch });
     await h.emit('session_start');
     expect((await h.callTool('task_list', {})).content[0].text).toContain('Persisted task');
-    expect(h.statuses.at(-1)!.text).toBe('Alt+T to hide tasks');
+    expect(h.statuses).toEqual([]);
 
     const other = buildTasks([{ subject: 'Branch task', status: 'in_progress' }]);
     branch.push({ type: 'custom', customType: TASKS_ENTRY, data: other });
@@ -705,8 +854,7 @@ describe('tasks extension', () => {
 
     await h.emit('session_shutdown');
     expect(h.widgetCalls.at(-1)!.content).toBeUndefined();
-    expect(h.statuses.at(-1)!.text).toBeUndefined();
-    expect(getWorkingLabel()).toBeUndefined();
+    expect(h.statuses).toEqual([]);
   });
 
   test('auto-clears on agent_end and agent_settled only when every task is completed', async () => {
@@ -727,7 +875,7 @@ describe('tasks extension', () => {
     await h.emit('agent_end');
     expect(h.latestState()!.tasks).toEqual([]);
     expect(h.widgetCalls.at(-1)!.content).toBeUndefined();
-    expect(h.statuses.at(-1)!.text).toBeUndefined();
+    expect(h.statuses).toEqual([]);
     expect((await h.callTool('task_list', {})).content[0].text).toBe('No tasks.');
 
     await h.callTool('task_create', { subject: 'Three' });
@@ -763,7 +911,7 @@ describe('tasks extension', () => {
     expect(await h.emit('context', { messages: [userMessage] })).toBeUndefined();
   });
 
-  test('Alt+T toggles visibility and /tasks handles show, hide, list, clear, and errors', async () => {
+  test('Alt+T toggles visibility and /tasks handles show, hide, list, clear, and errors without touching status line', async () => {
     const h = extensionHarness();
     await h.emit('session_start');
 
@@ -774,19 +922,17 @@ describe('tasks extension', () => {
     await h.callTool('task_create', { subject: 'One' });
     await h.callTool('task_update', { taskId: '1', status: 'completed' });
     await h.callTool('task_create', { subject: 'Two' });
-    expect(h.statuses.at(-1)!.text).toBe('Alt+T to hide tasks');
+    expect(typeof h.widgetCalls.at(-1)!.content).toBe('function');
 
     await h.shortcuts.get('alt+t').handler(h.ctx);
     expect(h.widgetCalls.at(-1)!.content).toBeUndefined();
-    expect(h.statuses.at(-1)!.text).toBe('1/2 tasks · Alt+T to show');
     await h.shortcuts.get('alt+t').handler(h.ctx);
     expect(typeof h.widgetCalls.at(-1)!.content).toBe('function');
-    expect(h.statuses.at(-1)!.text).toBe('Alt+T to hide tasks');
 
     await h.runCommand('hide');
-    expect(h.statuses.at(-1)!.text).toBe('1/2 tasks · Alt+T to show');
+    expect(h.widgetCalls.at(-1)!.content).toBeUndefined();
     await h.runCommand('show');
-    expect(h.statuses.at(-1)!.text).toBe('Alt+T to hide tasks');
+    expect(typeof h.widgetCalls.at(-1)!.content).toBe('function');
 
     await h.runCommand('list');
     expect(h.notifications.at(-1)!.message).toContain('Tasks (1 open, 1 done):');
@@ -800,44 +946,26 @@ describe('tasks extension', () => {
     await h.runCommand('bogus');
     expect(h.notifications.at(-1)!.type).toBe('error');
     expect(h.notifications.at(-1)!.message).toContain('Usage: /tasks');
+    expect(h.statuses).toEqual([]);
   });
 
-  test('activeForm drives the working message when working-timer is disabled', async () => {
-    const h = extensionHarness();
-    await h.emit('session_start');
-    await h.callTool('task_create', { subject: 'Fallback subject' });
-    await h.callTool('task_create', { subject: 'Run tests', activeForm: 'Running unit tests' });
-    await h.callTool('task_update', { taskId: '2', status: 'in_progress' });
-    expect(getWorkingLabel()).toBe('Running unit tests');
-
-    await h.emit('agent_start');
-    expect(h.workingMessages.at(-1)).toBe('Running unit tests');
-    await h.callTool('task_update', { taskId: '2', activeForm: 'Testing changes' });
-    expect(h.workingMessages.at(-1)).toBe('Testing changes');
-    await h.callTool('task_update', { taskId: '2', activeForm: '' });
-    expect(h.workingMessages.at(-1)).toBe('Run tests');
-    await h.callTool('task_update', { taskId: '2', status: 'completed' });
-    expect(getWorkingLabel()).toBeUndefined();
-    expect(h.workingMessages.at(-1)).toBeUndefined();
-    await h.callTool('task_update', { taskId: '1', status: 'in_progress' });
-    expect(h.workingMessages.at(-1)).toBe('Fallback subject');
-    await h.emit('agent_end');
-    expect(h.workingMessages.at(-1)).toBeUndefined();
-  });
-
-  test('activeForm updates the working timer immediately and resets after the run', async () => {
+  test('working-timer stays visible when no tasks exist and hides only while tasks are active and visible', async () => {
     const h = extensionHarness({ withWorkingTimer: true });
     await h.emit('session_start');
-    await h.callTool('task_create', { subject: 'Build', activeForm: 'Building project' });
-    await h.callTool('task_update', { taskId: '1', status: 'in_progress' });
     await h.emit('agent_start');
-    expect(h.workingMessages.at(-1)).toStartWith('Building project (');
+    expect(h.workingMessages.at(-1)).toStartWith('Working for 0s');
+    expect(h.workingVisibilities).toEqual([]);
 
-    await h.callTool('task_update', { taskId: '1', activeForm: 'Running tests' });
-    expect(h.workingMessages.at(-1)).toStartWith('Running tests (');
-    await h.callTool('task_update', { taskId: '1', status: 'completed' });
-    expect(h.workingMessages.at(-1)).toStartWith('Working for ');
+    await h.callTool('task_create', { subject: 'Build', activeForm: 'Building project' });
+    expect(h.workingVisibilities.at(-1)).toBe(false);
+
+    await h.shortcuts.get('alt+t').handler(h.ctx);
+    expect(h.workingVisibilities.at(-1)).toBe(true);
+    await h.shortcuts.get('alt+t').handler(h.ctx);
+    expect(h.workingVisibilities.at(-1)).toBe(false);
+
     await h.emit('agent_end');
+    expect(h.workingVisibilities.at(-1)).toBe(true);
     expect(h.workingMessages.at(-1)).toBeUndefined();
   });
 
@@ -935,25 +1063,117 @@ describe('tasks extension', () => {
     await h.emit('agent_end');
     expect(h.widgetCalls.at(-1)!.content).toBeUndefined();
   });
+
+  test('streams zero-cost live header with thinking headings, tool activity, and tokens while tasks are active', async () => {
+    const h = extensionHarness();
+    await h.emit('session_start');
+
+    // Without tasks, no widget is shown and Pi's border loader stays visible.
+    await h.emit('agent_start');
+    expect(h.workingVisibilities).toEqual([]);
+    expect(h.widgetCalls.at(-1)!.content).toBeUndefined();
+
+    await h.callTool('task_create', { subject: 'Update UI' });
+    expect(h.workingVisibilities.at(-1)).toBe(false);
+    const factory = h.widgetCalls.at(-1)!.content as (tui: unknown, theme: Theme) => { render(width: number): string[] };
+    let renders = 0;
+    const component = factory({ requestRender: () => { renders++; } }, h.theme);
+    expect(strip(component.render(100)[0]!)).toContain('Working…');
+    expect(strip(component.render(100)[0]!)).not.toContain('esc to interrupt');
+
+    await h.emit('message_start', { message: { role: 'assistant' } });
+    await h.emit('message_update', {
+      message: { role: 'assistant' },
+      assistantMessageEvent: {
+        type: 'thinking_delta',
+        contentIndex: 0,
+        delta: '**Checking widget layout**\nInspecting line budget.',
+        partial: { usage: { output: 250 } },
+      },
+    });
+    expect(strip(component.render(100)[0]!)).toContain('Checking widget layout…');
+    expect(strip(component.render(100)[0]!)).toContain('↓ 250 tokens');
+
+    await h.emit('tool_execution_start', {
+      toolCallId: 'tool-1',
+      toolName: 'edit',
+      args: { path: 'src/tasks/ui.ts' },
+    });
+    expect(strip(component.render(100)[0]!)).toContain('Editing tasks/ui.ts…');
+    await h.emit('tool_execution_end', { toolCallId: 'tool-1', toolName: 'edit' });
+    expect(strip(component.render(100)[0]!)).toContain('Checking widget layout…');
+
+    await h.emit('message_end', { message: { role: 'assistant', usage: { output: 1_000 } } });
+    expect(strip(component.render(100)[0]!)).toContain('↓ 1.0k tokens');
+
+    await h.shortcuts.get('alt+t').handler(h.ctx);
+    expect(h.widgetCalls.at(-1)!.content).toBeUndefined();
+    expect(h.workingVisibilities.at(-1)).toBe(true);
+    await h.shortcuts.get('alt+t').handler(h.ctx);
+    expect(typeof h.widgetCalls.at(-1)!.content).toBe('function');
+    expect(h.workingVisibilities.at(-1)).toBe(false);
+
+    await h.emit('agent_end');
+    expect(h.workingVisibilities.at(-1)).toBe(true);
+    expect(h.statuses).toEqual([]);
+    expect(renders).toBeGreaterThan(0);
+  });
+
+  test('group field persists, updates, clears, and appears in details and formatting', async () => {
+    const h = extensionHarness();
+    await h.emit('session_start');
+    const created = await h.callTool('task_create', { subject: 'Draft plan', group: 'Planning' });
+    expect(Value.Check(TaskToolDetailsSchema, created.details)).toBe(true);
+    expect(created.details.tasks[0].group).toBe('Planning');
+    expect((await h.callTool('task_get', { taskId: '1' })).content[0].text).toContain('Group: Planning');
+
+    const cleared = await h.callTool('task_update', { taskId: '1', group: '' });
+    expect(cleared.details.tasks[0].group).toBeUndefined();
+    expect(cleared.content[0].text).toContain('clear group');
+  });
 });
 
-describe('working label helper', () => {
-  test('normalizes to one line, truncates, and notifies listeners on change only', () => {
-    const seen: Array<string | undefined> = [];
-    const unsubscribe = subscribeWorkingLabel(label => seen.push(label));
-    setWorkingLabel('  Running\nunit\t\ttests  ');
-    expect(getWorkingLabel()).toBe('Running unit tests');
-    setWorkingLabel('Running unit tests');
-    expect(seen).toEqual(['Running unit tests']);
-    const long = 'x'.repeat(80);
-    setWorkingLabel(long);
-    expect(getWorkingLabel()!.length).toBe(60);
-    expect(getWorkingLabel()!.endsWith('…')).toBe(true);
-    setWorkingLabel('   ');
-    expect(getWorkingLabel()).toBeUndefined();
-    expect(seen.at(-1)).toBeUndefined();
-    unsubscribe();
-    setWorkingLabel('Ignored');
-    expect(seen).toHaveLength(3);
+describe('live activity helpers', () => {
+  test('describes tool activity cleanly without extra API calls', () => {
+    expect(describeToolActivity('read', { path: '@/repo/src/tasks/ui.ts' })).toBe('Reading tasks/ui.ts');
+    expect(describeToolActivity('edit', { file_path: 'index.ts' })).toBe('Editing index.ts');
+    expect(describeToolActivity('write', { path: 'docs/tasks.md' })).toBe('Writing docs/tasks.md');
+    expect(describeToolActivity('bash', { command: 'bun test\necho done' })).toBe('Running bun test');
+    expect(describeToolActivity('grep', { pattern: 'renderTaskLines' })).toBe('Searching for "renderTaskLines"');
+    expect(describeToolActivity('find', { path: 'src/tasks' })).toBe('Exploring src/tasks');
+    expect(describeToolActivity('custom_tool', null)).toBe('Running custom_tool');
+  });
+
+  test('extracts concise headings from thinking streams and keeps tail bounded', () => {
+    expect(extractThinkingSummary('Just prose with **inline bold** inside.')).toBeUndefined();
+    expect(extractThinkingSummary('**Inspecting widget layout:**\nMore details\n**Running tests.**'))
+      .toBe('Running tests');
+    expect(extractThinkingSummary('### Checking RPC protocol\nDetails')).toBe('Checking RPC protocol');
+    const tail = appendThinkingTail('a'.repeat(700), 'b'.repeat(300));
+    expect(tail.length).toBe(800);
+    expect(tail.endsWith('b'.repeat(300))).toBe(true);
+  });
+
+  test('formats compact tokens, header meta, and resolves summary priority', () => {
+    expect(formatCompactTokens(0)).toBe('0');
+    expect(formatCompactTokens(420)).toBe('420');
+    expect(formatCompactTokens(1_000)).toBe('1.0k');
+    expect(formatCompactTokens(12_500)).toBe('13k');
+    expect(formatCompactTokens(1_200_000)).toBe('1.2M');
+    expect(formatHeaderMeta({ elapsedMs: 10_000, outputTokens: 0 })).toBe('(10s)');
+    expect(formatHeaderMeta({ elapsedMs: 10_000, outputTokens: 1_000, hint: 'Alt+T to hide' }))
+      .toBe('(10s · ↓ 1.0k tokens · Alt+T to hide)');
+
+    const task = buildTasks([{ subject: 'Plan picnic', status: 'in_progress', activeForm: 'Planning picnic' }]).tasks[0]!;
+    expect(resolveHeaderSummary({ activeTask: task, activeTool: 'Reading ui.ts', thinkingSummary: 'Inspecting layout', phase: 'tool' }))
+      .toBe('Reading ui.ts…');
+    expect(resolveHeaderSummary({ activeTask: task, activeTool: undefined, thinkingSummary: 'Inspecting layout', phase: 'thinking' }))
+      .toBe('Inspecting layout…');
+    expect(resolveHeaderSummary({ activeTask: task, activeTool: undefined, thinkingSummary: undefined, phase: 'working' }))
+      .toBe('Planning picnic…');
+    expect(resolveHeaderSummary({ activeTask: undefined, activeTool: undefined, thinkingSummary: undefined, phase: 'thinking' }))
+      .toBe('Thinking…');
+    expect(resolveHeaderSummary({ activeTask: undefined, activeTool: undefined, thinkingSummary: undefined, phase: 'responding' }))
+      .toBe('Responding…');
   });
 });

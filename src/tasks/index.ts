@@ -6,7 +6,14 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import { Key, type TUI } from '@earendil-works/pi-tui';
 import { errorMessage } from '../shared.ts';
-import { getWorkingLabel, isWorkingTimerActive, setWorkingLabel } from '../working-label.ts';
+import {
+  appendThinkingTail,
+  describeToolActivity,
+  extractThinkingSummary,
+  isTaskBookkeepingTool,
+  resolveHeaderSummary,
+  type RunPhase,
+} from './activity.ts';
 import {
   describeTaskUpdate,
   formatTaskDetails,
@@ -47,7 +54,6 @@ import {
   TaskUpdateParamsSchema,
 } from './schema.ts';
 import {
-  TASKS_STATUS_KEY,
   TASKS_WIDGET_KEY,
   createTaskWidget,
   renderPlainTaskLines,
@@ -56,10 +62,14 @@ import {
   renderTaskListCall,
   renderTaskToolResult,
   renderTaskUpdateCall,
-  taskStatusText,
+  type TaskWidgetHeader,
+  type TaskWidgetSnapshot,
 } from './ui.ts';
 
 export const TASKS_ENTRY = 'pi-qol-tasks';
+
+const SPINNER_INTERVAL_MS = 100;
+const HIDE_HINT = 'Alt+T to hide';
 
 function taskResult(text: string, details: TaskToolDetails): AgentToolResult<TaskToolDetails> {
   return { content: [{ type: 'text', text }], details };
@@ -71,7 +81,93 @@ export default function tasks(pi: ExtensionAPI): void {
   let widgetShown = false;
   let widgetTui: TUI | undefined;
   let streaming = false;
-  let workingMessageOwned = false;
+  let workingSuppressed = false;
+
+  let runStartedAt = 0;
+  let completedOutputTokens = 0;
+  let streamedChars = 0;
+  let streamedUsageOutput = 0;
+  let thinkingTail = '';
+  let thinkingSummary: string | undefined;
+  let phase: RunPhase = 'idle';
+  let frameIndex = 0;
+  let spinnerTimer: ReturnType<typeof setInterval> | undefined;
+  const activeTools = new Map<string, string>();
+
+  function currentOutputTokens(): number {
+    const live = streamedUsageOutput > 0 ? streamedUsageOutput : Math.ceil(streamedChars / 4);
+    return completedOutputTokens + live;
+  }
+
+  function currentToolSummary(): string | undefined {
+    let latest: string | undefined;
+    for (const label of activeTools.values()) latest = label;
+    return latest;
+  }
+
+  function currentHeaderSummary(): string {
+    return resolveHeaderSummary({
+      activeTask: activeTask(state),
+      activeTool: currentToolSummary(),
+      thinkingSummary,
+      phase,
+    });
+  }
+
+  function buildWidgetSnapshot(): TaskWidgetSnapshot {
+    const tasksList = listTasks(state);
+    if (!streaming) {
+      return tasksList.length > 0 ? { tasks: tasksList, idleHint: HIDE_HINT } : { tasks: tasksList };
+    }
+    const header: TaskWidgetHeader = {
+      frameIndex,
+      summary: currentHeaderSummary(),
+      elapsedMs: Math.max(0, performance.now() - runStartedAt),
+      outputTokens: currentOutputTokens(),
+      ...(tasksList.length > 0 ? { hint: HIDE_HINT } : {}),
+    };
+    return { tasks: tasksList, header };
+  }
+
+  function stopSpinner(): void {
+    if (!spinnerTimer) return;
+    clearInterval(spinnerTimer);
+    spinnerTimer = undefined;
+  }
+
+  function ensureSpinner(): void {
+    if (spinnerTimer) return;
+    spinnerTimer = setInterval(() => {
+      if (!streaming || !visible) {
+        stopSpinner();
+        return;
+      }
+      frameIndex += 1;
+      widgetTui?.requestRender();
+    }, SPINNER_INTERVAL_MS);
+    spinnerTimer.unref();
+  }
+
+  function setWorkingSuppressed(ctx: ExtensionContext, suppress: boolean): void {
+    if (!ctx.hasUI || ctx.mode !== 'tui') return;
+    if (workingSuppressed === suppress) return;
+    workingSuppressed = suppress;
+    ctx.ui.setWorkingVisible?.(!suppress);
+  }
+
+  function resetRunState(): void {
+    streaming = false;
+    runStartedAt = 0;
+    completedOutputTokens = 0;
+    streamedChars = 0;
+    streamedUsageOutput = 0;
+    thinkingTail = '';
+    thinkingSummary = undefined;
+    phase = 'idle';
+    frameIndex = 0;
+    activeTools.clear();
+    stopSpinner();
+  }
 
   function persist(): void {
     pi.appendEntry(TASKS_ENTRY, state);
@@ -79,23 +175,33 @@ export default function tasks(pi: ExtensionAPI): void {
 
   function refreshUI(ctx: ExtensionContext): void {
     if (!ctx.hasUI) return;
-    if (state.tasks.length === 0 || !visible) {
+    const isTui = ctx.mode === 'tui';
+    const hasTasks = state.tasks.length > 0;
+
+    if (!hasTasks || !visible) {
+      stopSpinner();
+      setWorkingSuppressed(ctx, false);
       ctx.ui.setWidget(TASKS_WIDGET_KEY, undefined);
       widgetShown = false;
       widgetTui = undefined;
-    } else if (ctx.mode !== 'tui') {
+      return;
+    }
+    if (!isTui) {
       // Pi's RPC mode ignores component factories and only forwards string[] widget lines.
       ctx.ui.setWidget(TASKS_WIDGET_KEY, renderPlainTaskLines(listTasks(state)), {
         placement: 'aboveEditor',
       });
       widgetShown = true;
       widgetTui = undefined;
-    } else if (!widgetShown || !widgetTui) {
+      return;
+    }
+    setWorkingSuppressed(ctx, streaming);
+    if (!widgetShown || !widgetTui) {
       ctx.ui.setWidget(
         TASKS_WIDGET_KEY,
         (tui, theme) => {
           widgetTui = tui;
-          return createTaskWidget({ read: () => listTasks(state), theme });
+          return createTaskWidget({ read: buildWidgetSnapshot, theme });
         },
         { placement: 'aboveEditor' },
       );
@@ -103,29 +209,12 @@ export default function tasks(pi: ExtensionAPI): void {
     } else {
       widgetTui.requestRender();
     }
-    ctx.ui.setStatus(TASKS_STATUS_KEY, taskStatusText({ tasks: state.tasks, visible }));
-  }
-
-  function syncWorkingLabel(ctx: ExtensionContext): void {
-    const active = activeTask(state);
-    const label = active ? active.activeForm?.trim() || active.subject : undefined;
-    setWorkingLabel(label);
-    if (!ctx.hasUI) return;
-    if (streaming && !isWorkingTimerActive()) {
-      const current = getWorkingLabel();
-      if (current) {
-        ctx.ui.setWorkingMessage(current);
-        workingMessageOwned = true;
-      } else if (workingMessageOwned) {
-        ctx.ui.setWorkingMessage();
-        workingMessageOwned = false;
-      }
-    }
+    if (streaming) ensureSpinner();
+    else stopSpinner();
   }
 
   function commit(ctx: ExtensionContext): void {
     persist();
-    syncWorkingLabel(ctx);
     refreshUI(ctx);
   }
 
@@ -133,7 +222,6 @@ export default function tasks(pi: ExtensionAPI): void {
     if (!allTasksCompleted(state)) return;
     state = clearTasks();
     persist();
-    setWorkingLabel(undefined);
     refreshUI(ctx);
   }
 
@@ -153,7 +241,6 @@ export default function tasks(pi: ExtensionAPI): void {
     state = entry?.type === 'custom' ? readTaskState(entry.data) : clearTasks();
     widgetShown = false;
     widgetTui = undefined;
-    syncWorkingLabel(ctx);
     refreshUI(ctx);
   }
 
@@ -182,7 +269,6 @@ export default function tasks(pi: ExtensionAPI): void {
             const hadTasks = state.tasks.length > 0;
             state = clearTasks();
             persist();
-            syncWorkingLabel(ctx);
             refreshUI(ctx);
             ctx.ui.notify(hadTasks ? 'Tasks cleared.' : 'No tasks.', 'info');
             break;
@@ -221,6 +307,7 @@ export default function tasks(pi: ExtensionAPI): void {
       const result = createTask(state, {
         subject: params.subject,
         description: params.description,
+        group: params.group,
         activeForm: params.activeForm,
         metadata: params.metadata,
       });
@@ -256,6 +343,7 @@ export default function tasks(pi: ExtensionAPI): void {
         status: params.status,
         subject: params.subject,
         description: params.description,
+        group: params.group,
         activeForm: params.activeForm,
         owner: params.owner,
         addBlocks: params.addBlocks,
@@ -332,16 +420,12 @@ export default function tasks(pi: ExtensionAPI): void {
   pi.on('session_start', (_event, ctx) => restore(ctx));
   pi.on('session_tree', (_event, ctx) => restore(ctx));
   pi.on('session_shutdown', (_event, ctx) => {
-    const ownedWorkingMessage = workingMessageOwned;
-    streaming = false;
-    workingMessageOwned = false;
+    resetRunState();
     widgetShown = false;
     widgetTui = undefined;
-    setWorkingLabel(undefined);
     if (!ctx.hasUI) return;
+    setWorkingSuppressed(ctx, false);
     ctx.ui.setWidget(TASKS_WIDGET_KEY, undefined);
-    ctx.ui.setStatus(TASKS_STATUS_KEY, undefined);
-    if (ownedWorkingMessage) ctx.ui.setWorkingMessage();
   });
 
   pi.on('context', (event): ContextEventResult | undefined => {
@@ -364,15 +448,98 @@ export default function tasks(pi: ExtensionAPI): void {
   });
 
   pi.on('agent_start', (_event, ctx) => {
+    resetRunState();
     streaming = true;
-    syncWorkingLabel(ctx);
+    runStartedAt = performance.now();
+    phase = 'working';
+    refreshUI(ctx);
+  });
+
+  pi.on('message_start', (event) => {
+    if (!streaming || event.message.role !== 'assistant') return;
+    streamedChars = 0;
+    streamedUsageOutput = 0;
+    thinkingTail = '';
+  });
+
+  pi.on('message_update', (event) => {
+    if (!streaming || event.message.role !== 'assistant') return;
+    const update = event.assistantMessageEvent;
+    let shouldRender = false;
+    switch (update.type) {
+      case 'thinking_start':
+        if (phase !== 'thinking') {
+          phase = 'thinking';
+          shouldRender = true;
+        }
+        break;
+      case 'thinking_delta': {
+        if (phase !== 'thinking') {
+          phase = 'thinking';
+          shouldRender = true;
+        }
+        streamedChars += update.delta.length;
+        thinkingTail = appendThinkingTail(thinkingTail, update.delta);
+        const extracted = extractThinkingSummary(thinkingTail);
+        if (extracted && extracted !== thinkingSummary) {
+          thinkingSummary = extracted;
+          shouldRender = true;
+        }
+        break;
+      }
+      case 'text_start':
+        if (phase !== 'responding') {
+          phase = 'responding';
+          shouldRender = true;
+        }
+        break;
+      case 'text_delta':
+        if (phase !== 'responding') {
+          phase = 'responding';
+          shouldRender = true;
+        }
+        streamedChars += update.delta.length;
+        break;
+      case 'toolcall_delta':
+        streamedChars += update.delta.length;
+        break;
+      default:
+        break;
+    }
+    const usageOutput = 'partial' in update ? update.partial?.usage?.output : undefined;
+    if (typeof usageOutput === 'number' && usageOutput > 0) {
+      streamedUsageOutput = usageOutput;
+    }
+    if (shouldRender) widgetTui?.requestRender();
+  });
+
+  pi.on('message_end', (event) => {
+    if (!streaming || event.message.role !== 'assistant') return;
+    const reported = event.message.usage?.output ?? 0;
+    completedOutputTokens += reported > 0 ? reported : Math.ceil(streamedChars / 4);
+    streamedChars = 0;
+    streamedUsageOutput = 0;
+    thinkingTail = '';
+  });
+
+  pi.on('tool_execution_start', (event) => {
+    if (!streaming || isTaskBookkeepingTool(event.toolName)) return;
+    activeTools.set(event.toolCallId, describeToolActivity(event.toolName, event.args));
+    phase = 'tool';
+    widgetTui?.requestRender();
+  });
+
+  pi.on('tool_execution_end', (event) => {
+    if (!activeTools.delete(event.toolCallId)) return;
+    if (activeTools.size === 0 && phase === 'tool') phase = 'working';
+    widgetTui?.requestRender();
   });
 
   pi.on('agent_end', (_event, ctx) => {
-    streaming = false;
+    resetRunState();
+    setWorkingSuppressed(ctx, false);
     maybeAutoClear(ctx);
-    if (workingMessageOwned && !isWorkingTimerActive()) ctx.ui.setWorkingMessage();
-    workingMessageOwned = false;
+    refreshUI(ctx);
   });
 
   pi.on('agent_settled', (_event, ctx) => {

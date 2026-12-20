@@ -41,6 +41,7 @@ export type TaskState = Omit<StoredTaskState, 'tasks'> & {
 export interface CreateTaskInput {
   subject: string;
   description?: string;
+  group?: string;
   activeForm?: string;
   metadata?: Readonly<Record<string, unknown>>;
 }
@@ -50,6 +51,7 @@ export interface TaskUpdateInput {
   status?: TaskUpdateStatus;
   subject?: string;
   description?: string;
+  group?: string;
   activeForm?: string;
   owner?: string;
   addBlocks?: readonly string[];
@@ -79,6 +81,7 @@ function cloneTask(task: Task): Task {
     blocks: [...task.blocks],
     blockedBy: [...task.blockedBy],
   };
+  if (task.group !== undefined) next.group = task.group;
   if (task.activeForm !== undefined) next.activeForm = task.activeForm;
   if (task.owner !== undefined) next.owner = task.owner;
   if (task.metadata !== undefined) next.metadata = { ...task.metadata };
@@ -101,6 +104,8 @@ export function createTask(state: TaskState, input: CreateTaskInput): TaskCreate
     blocks: [],
     blockedBy: [],
   };
+  const group = input.group?.trim();
+  if (group) task.group = group;
   const activeForm = input.activeForm?.trim();
   if (activeForm) task.activeForm = activeForm;
   if (input.metadata !== undefined) task.metadata = { ...input.metadata };
@@ -200,6 +205,11 @@ export function updateTask(state: TaskState, input: TaskUpdateInput): TaskUpdate
     updated.subject = subject;
   }
   if (input.description !== undefined) updated.description = input.description;
+  if (input.group !== undefined) {
+    const group = input.group.trim();
+    if (group) updated.group = group;
+    else delete updated.group;
+  }
   if (input.activeForm !== undefined) {
     const activeForm = input.activeForm.trim();
     if (activeForm) updated.activeForm = activeForm;
@@ -268,6 +278,7 @@ function toTaskSnapshot(task: Task): TaskSnapshot {
     blocks: [...task.blocks],
     blockedBy: [...task.blockedBy],
   };
+  if (task.group !== undefined) snapshot.group = task.group;
   if (task.activeForm !== undefined) snapshot.activeForm = task.activeForm;
   if (task.owner !== undefined) snapshot.owner = task.owner;
   return snapshot;
@@ -333,6 +344,10 @@ export function readTaskState(raw: unknown): TaskState {
       blocks: filterRestoredIds(stored.blocks, seen, id),
       blockedBy: filterRestoredIds(stored.blockedBy, seen, id),
     };
+    if (stored.group !== undefined) {
+      const group = stored.group.trim();
+      if (group) task.group = group;
+    }
     if (stored.activeForm !== undefined) task.activeForm = stored.activeForm;
     if (stored.owner !== undefined) task.owner = stored.owner;
     if (stored.metadata !== undefined) task.metadata = { ...stored.metadata };

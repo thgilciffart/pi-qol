@@ -3,11 +3,11 @@ import { listTasks, type TaskState } from './model.ts';
 export const TASK_CREATE_DESCRIPTION =
   'Create a task in the shared task list to track one unit of work. ' +
   'Use tasks for multi-step work (3 or more steps) or when the user asks for a task list. Skip them for trivial single-step requests. ' +
-  'Give a short imperative subject and, when the task will run, an activeForm in present continuous (for example "Running unit tests"). New tasks start pending.';
+  'Give a short imperative subject, an optional group header when organizing tasks into phases, and an activeForm in present continuous (for example "Running unit tests"). New tasks start pending.';
 
 export const TASK_UPDATE_DESCRIPTION =
   'Update a task by id. Set status to in_progress before starting it, completed as soon as it is done, or deleted to remove it and clear its references. ' +
-  'Supports changing subject, description, activeForm, owner, dependencies (addBlocks, addBlockedBy), and metadata (shallow merge; a null value deletes the key). ' +
+  'Supports changing subject, description, group, activeForm, owner, dependencies (addBlocks, addBlockedBy), and metadata (shallow merge; a null value deletes the key). ' +
   'Dependencies must not form cycles or block the task itself. Do not start a task that is blocked by an incomplete task.';
 
 export const TASK_GET_DESCRIPTION =
@@ -25,7 +25,7 @@ export const TASK_LIST_SNIPPET = 'task_list: list tasks with status and open blo
 export const TASK_PROMPT_GUIDELINES: readonly string[] = [
   'Use the task tools for multi-step work (3 or more steps) or when the user asks for a task list. Skip them for trivial single-step questions.',
   'Mark a task in_progress with task_update before starting it, and completed as soon as it is done. Keep one task in_progress at a time when possible.',
-  'Give each task a short imperative subject, and an activeForm in present continuous (for example "Running unit tests") describing what is happening while it is in progress.',
+  'Give each task a short imperative subject, and an activeForm in present continuous (for example "Running unit tests") describing what is happening while it is in progress. Use optional group headers (such as "Planning" or "Verification") when a larger list benefits from sections.',
   'Use addBlocks or addBlockedBy for dependencies, and do not start a task while an incomplete task blocks it. Delete stale tasks with status deleted instead of leaving them pending.',
   'When every task is completed, the task list clears automatically at the end of the turn.',
 ];
@@ -37,6 +37,7 @@ export function tasksContext(state: TaskState): string {
   ];
   for (const task of listTasks(state)) {
     const parts = [`#${task.id} [${task.status}] ${task.subject}`];
+    if (task.group) parts.push(`group: ${task.group}`);
     if (task.activeForm) parts.push(`active: ${task.activeForm}`);
     if (task.owner) parts.push(`owner: ${task.owner}`);
     if (task.blockedBy.length > 0) {

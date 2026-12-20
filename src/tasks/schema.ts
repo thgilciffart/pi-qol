@@ -24,6 +24,7 @@ export const TaskItemSchema = Type.Object({
   subject: Type.String(),
   description: Type.String(),
   status: TaskStatusSchema,
+  group: Type.Optional(Type.String()),
   activeForm: Type.Optional(Type.String()),
   owner: Type.Optional(Type.String()),
   blocks: Type.Array(TaskIdSchema),
@@ -50,6 +51,11 @@ export const TaskCreateParamsSchema = Type.Object({
       description: 'Present-continuous label shown while the task is in progress, for example "Running unit tests".',
     }),
   ),
+  group: Type.Optional(
+    Type.String({
+      description: 'Optional short section header to group related tasks, for example "Planning" or "Verification".',
+    }),
+  ),
   metadata: Type.Optional(
     Type.Record(Type.String(), Type.Unknown(), {
       description: 'Arbitrary string-keyed metadata for the task.',
@@ -74,6 +80,9 @@ export const TaskUpdateParamsSchema = Type.Object({
   description: Type.Optional(Type.String({ description: 'New description.' })),
   activeForm: Type.Optional(
     Type.String({ description: 'New present-continuous label shown while in progress.' }),
+  ),
+  group: Type.Optional(
+    Type.String({ description: 'Section header for grouping tasks. Pass an empty string to clear.' }),
   ),
   owner: Type.Optional(Type.String({ description: 'Agent or person that owns the task.' })),
   addBlocks: Type.Optional(
@@ -110,6 +119,7 @@ export const TaskSnapshotSchema = Type.Object({
   id: TaskIdSchema,
   subject: Type.String(),
   status: TaskStatusSchema,
+  group: Type.Optional(Type.String()),
   activeForm: Type.Optional(Type.String()),
   owner: Type.Optional(Type.String()),
   blocks: Type.Array(TaskIdSchema),

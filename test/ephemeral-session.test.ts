@@ -96,6 +96,50 @@ describe("saveSessionToDisk", () => {
 		}
 	});
 
+	test.skipIf(disabled)("creates the session directory when the cwd has never saved a session", async () => {
+		const { dir, cleanup } = makeTempDir();
+		// Pi's default session directory is created lazily on the first persisted write,
+		// so the fallback directory does not exist yet.
+		const sessionDir = join(dir, "sessions", "never-saved");
+		// Pi's own inMemory() manager never knew a session directory.
+		const manager = SessionManager!.inMemory(dir);
+		const create = spyOn(SessionManager!, "create").mockReturnValue({ getSessionDir: () => sessionDir } as InstanceType<typeof SessionManager>);
+		try {
+			manager.appendMessage({ role: "user", content: [{ type: "text", text: "temporary" }], timestamp: Date.now() });
+			expect(existsSync(sessionDir)).toBe(false);
+
+			const path = await saveSessionToDisk(manager);
+			expect(manager.isPersisted()).toBe(true);
+			expect(path.startsWith(`${sessionDir}/`)).toBe(true);
+			expect(readFileSync(path, "utf8").trim().split("\n")).toHaveLength(2);
+		} finally {
+			create.mockRestore();
+			cleanup();
+		}
+	});
+
+	test.skipIf(disabled)("saves into the session directory the chat was started with", async () => {
+		const { dir, cleanup } = makeTempDir();
+		const customSessionDir = join(dir, "custom-sessions");
+		const manager = SessionManager!.create(dir, customSessionDir);
+		// If the remembered directory were ignored, /save would use this default one.
+		const create = spyOn(SessionManager!, "create").mockReturnValue({ getSessionDir: () => join(dir, "default-sessions") } as InstanceType<typeof SessionManager>);
+		try {
+			expect(makeSessionInMemory(manager)).toBe(true);
+			expect(manager.getSessionDir()).toBe("");
+			manager.appendMessage({ role: "user", content: [{ type: "text", text: "temporary" }], timestamp: Date.now() });
+
+			const path = await saveSessionToDisk(manager);
+			expect(path.startsWith(`${customSessionDir}/`)).toBe(true);
+			expect(manager.getSessionDir()).toBe(customSessionDir);
+			expect(create).not.toHaveBeenCalled();
+			expect(readFileSync(path, "utf8").trim().split("\n")).toHaveLength(2);
+		} finally {
+			create.mockRestore();
+			cleanup();
+		}
+	});
+
 	test.skipIf(disabled)("fails without modifying the session when the target file already exists", async () => {
 		const { dir, cleanup } = makeTempDir();
 		const sessionDir = join(dir, "sessions");

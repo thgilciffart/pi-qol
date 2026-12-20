@@ -1,4 +1,4 @@
-import { unlink, writeFile } from "node:fs/promises";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { SessionManager, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Key } from "@earendil-works/pi-tui";
@@ -15,12 +15,22 @@ interface SessionManagerInternals {
 	flushed?: boolean;
 }
 
+/** Where each converted chat would have been stored, so /save writes back there. */
+const ephemeralSessionDirs = new WeakMap<object, string>();
+
 // `ctx.newSession()` inherits the old session's persistence and has no in-memory option.
 export function makeSessionInMemory(sessionManager: SessionManager): boolean {
 	try {
 		const internals = sessionManager as unknown as SessionManagerInternals;
 		if (typeof internals.persist !== "boolean") {
 			return false;
+		}
+		// Pi's in-memory sessions have no session dir. Remember the dir this chat was
+		// started with (a custom --session-dir or sessionDir setting, or the cwd's
+		// default) so /save does not always fall back to the default directory.
+		const sessionDir = sessionManager.getSessionDir();
+		if (typeof sessionDir === "string" && sessionDir) {
+			ephemeralSessionDirs.set(sessionManager, sessionDir);
 		}
 		internals.persist = false;
 		internals.sessionFile = undefined;
@@ -36,7 +46,9 @@ export async function saveSessionToDisk(sessionManager: SessionManager): Promise
 	if (!header) {
 		throw new Error("The session has no header to save.");
 	}
-	const dir = sessionManager.getSessionDir() || SessionManager.create(sessionManager.getCwd()).getSessionDir();
+	const dir = sessionManager.getSessionDir()
+		|| ephemeralSessionDirs.get(sessionManager)
+		|| SessionManager.create(sessionManager.getCwd()).getSessionDir();
 	const fileTimestamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const path = join(dir, `${fileTimestamp}_${sessionManager.getSessionId()}.jsonl`);
 	const lines = [header, ...sessionManager.getEntries()].map(entry => `${JSON.stringify(entry)}\n`).join("");
@@ -45,6 +57,10 @@ export async function saveSessionToDisk(sessionManager: SessionManager): Promise
 		throw new Error("This Pi version cannot save ephemeral chats.");
 	}
 	try {
+		// Pi creates a cwd's default session directory lazily, on the first persisted
+		// write. A chat started in a directory that has never saved a session has no
+		// directory yet, so create it before writing.
+		await mkdir(dir, { recursive: true });
 		// "wx" fails instead of overwriting an existing file.
 		await writeFile(path, lines, { flag: "wx" });
 	} catch (error) {
@@ -58,6 +74,7 @@ export async function saveSessionToDisk(sessionManager: SessionManager): Promise
 		await unlink(path).catch(() => {});
 		throw new Error("Pi did not accept the session file.");
 	}
+	ephemeralSessionDirs.delete(sessionManager);
 	return path;
 }
 

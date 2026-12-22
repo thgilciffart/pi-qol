@@ -114,8 +114,11 @@ export default function tasks(pi: ExtensionAPI): void {
     });
   }
 
+  let widgetTasks: { state: TaskState; tasks: ReturnType<typeof listTasks> } | undefined;
+
   function buildWidgetSnapshot(): TaskWidgetSnapshot {
-    const tasksList = listTasks(state);
+    if (widgetTasks?.state !== state) widgetTasks = { state, tasks: listTasks(state) };
+    const tasksList = widgetTasks.tasks;
     if (!streaming) {
       return tasksList.length > 0 ? { tasks: tasksList, idleHint: HIDE_HINT } : { tasks: tasksList };
     }

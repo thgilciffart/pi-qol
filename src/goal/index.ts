@@ -346,7 +346,7 @@ export default function goals(pi: ExtensionAPI): void {
       if (!run.pursuing || run.budgetReported) return;
       run.budgetReported = true;
       ctx.ui.notify(`Goal reached its token budget (${goal.tokensUsed}/${goal.tokenBudget}).`, 'warning');
-      queueContinuation(ctx, `The goal reached its token budget (${goal.tokensUsed}/${goal.tokenBudget}). Stop substantive work. Summarize progress, remaining work, blockers, and the next useful step. Do not claim completion without evidence.`, true);
+      queueContinuation(ctx, `The goal reached its token budget (${goal.tokensUsed}/${goal.tokenBudget}). Stop substantive work and summarize progress, remaining work, blockers, and the next useful step. Do not claim completion without evidence.`, true);
       return;
     }
     if (goal.status !== 'active') return;

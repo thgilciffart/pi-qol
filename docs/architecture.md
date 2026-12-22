@@ -17,6 +17,7 @@
 | Sidebar | [`src/sidebar/index.ts`](../src/sidebar/index.ts) | `sidebar.ts` draws the tab bar and collapse chevron. `file-tab.ts`, `chat-tab.ts`, and `launcher-tab.ts` implement tabs. `chat-commands.ts` handles side-chat slash commands (`/send`, `/model`, `/thinking`, etc.) and `!bash`. `bridge.ts` provides `read_side_chat` and `@side:` mentions. `scroll-body.ts` handles scrolling, selection, and OSC-8 links. `side-chat.ts` forks/archives sessions and exposes `read_main_thread` & `send_to_main_thread`. | `/preview`, `/side`, `read_side_chat`, Ctrl+Alt+B, Ctrl+`/`, link clicks |
 | Trim | [`src/trim.ts`](../src/trim.ts) | `planTrim` and `applyTrim` work out what to cut. `trimSession` backs up and rewrites the session through Pi's private `SessionManager` fields. `setTreeKeyHook` wraps Pi's tree picker so Alt+T runs `/trim <id>`. | Alt+T in `/tree` |
 | Ephemeral chats | [`src/ephemeral.ts`](../src/ephemeral.ts) | Sets Pi's private session fields so history stays in memory. `saveSessionToDisk` writes it to a file for `/save`. | `/ephemeral`, `/save`, Alt+P |
+| Rich Markdown | [`src/rich-markdown.ts`](../src/rich-markdown.ts) | [`heading-images.ts`](../src/heading-images.ts) renders headings. | `/qol on markdown` |
 | LaTeX | [`src/latex.ts`](../src/latex.ts) | `markdown.ts` shares the block and inline renderers with code cards. `latex-worker.mjs` typesets display and inline equations off the UI thread. | `/latex` |
 | Working timer | [`src/working-timer.ts`](../src/working-timer.ts) | Updates Pi’s working message once per second. | None |
 | Response statistics | [`src/metrics.ts`](../src/metrics.ts) | `metrics/config.ts` and `metrics/editor.ts` hold the layout settings. | `/metrics` |
@@ -63,7 +64,7 @@ Search stores nothing. Exports write files but do not change the session.
 
 `bun pm pack --dry-run` lists the package files: `index.ts`, `src/`, `docs/`, the README, and the license.
 
-Several features read private Pi fields or patch Pi classes: ephemeral chats, trim, the sidebar, the fullscreen viewer, and HTML export. After a Pi upgrade, run the tests for those features.
+After a Pi upgrade, run the full suite. Session storage, terminal rendering, and HTML export depend on Pi internals.
 
 Re-wrapping the main chat renders every message in the session, so the sidebar never does it on every frame. Its split root returns its own pi-tui layout node: the chat keeps a fixed layout width, and a negative or positive stack gap places the sidebar edge over the chat or beside blank space. Slides and `+`/`-` move only the edge and re-wrap the chat once. Drags re-wrap live only while a re-wrap fits in a frame. Otherwise the chat re-wraps when the pointer rests or is released. Code blocks cache their highlighting per message, so a re-wrap only re-wraps.
 

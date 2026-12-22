@@ -128,6 +128,46 @@ export function answerError(
 	return null;
 }
 
+function capacityText(question: NormalizedQuestion): string {
+	const capacity = question.options.length + (question.allowOther ? 1 : 0);
+	const options = `${question.options.length} option${question.options.length === 1 ? "" : "s"}`;
+	const extra = question.allowOther ? " + typed answer" : "; allowOther off";
+	return `${capacity} available answer${capacity === 1 ? "" : "s"} (${options}${extra})`;
+}
+
+export function questionConstraintError(question: NormalizedQuestion): string | null {
+	if (!question.multiple) {
+		return null;
+	}
+	const capacity = question.options.length + (question.allowOther ? 1 : 0);
+	const { min, max } = question;
+	if (min !== undefined && (!Number.isInteger(min) || min < 1)) {
+		return "min must be an integer of at least 1.";
+	}
+	if (max !== undefined && (!Number.isInteger(max) || max < 1)) {
+		return "max must be an integer of at least 1.";
+	}
+	if (min !== undefined && max !== undefined && min > max) {
+		return `min ${min} is greater than max ${max}; lower min or raise max.`;
+	}
+	if (min !== undefined && min > capacity) {
+		const fix = question.allowOther ? "lower min or add options" : "lower min, add options, or enable allowOther";
+		return `min ${min} exceeds ${capacityText(question)}; ${fix}.`;
+	}
+	return null;
+}
+
+export function validateQuestions(questions: NormalizedQuestion[]): string | null {
+	const errors: string[] = [];
+	for (const question of questions) {
+		const error = questionConstraintError(question);
+		if (error) {
+			errors.push(`${question.label}: ${error}`);
+		}
+	}
+	return errors.length > 0 ? errors.join("\n") : null;
+}
+
 export function collectAnswerErrors(
 	questions: NormalizedQuestion[],
 	answers: ReadonlyMap<string, QuestionAnswer>,

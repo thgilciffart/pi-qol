@@ -1,9 +1,8 @@
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const LINK_GUIDELINE = 'When you mention a file the user may want to open, write it as a markdown link to its path, '
-  + 'for example [README.md](README.md) or [src/app.ts:42](src/app.ts:42).';
+export const LINK_GUIDELINE = 'Link file references as [path](path) or [path:42](path:42).';
 
 export interface FileTarget { path: string; line?: number }
 
@@ -32,6 +31,13 @@ export function parseFileLink(href: string, cwd: string): FileTarget | undefined
   if (!value) return undefined;
   if (value === '~' || value.startsWith('~/')) value = join(homedir(), value.slice(2));
   return { path: resolve(cwd, value), ...(line ? { line } : {}) };
+}
+
+export function fileLinkTargets({ href, cwd, from }: { href: string; cwd: string; from?: string }): FileTarget[] {
+  const project = parseFileLink(href, cwd);
+  if (!project) return [];
+  const local = from && parseFileLink(href, dirname(from));
+  return local && local.path !== project.path ? [local, project] : [project];
 }
 
 const MARKDOWN_LINK = /\]\(([^)\s]+)\)/g;

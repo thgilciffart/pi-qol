@@ -41,24 +41,24 @@ export const TaskStateSchema = Type.Object({
 export const TaskCreateParamsSchema = Type.Object({
   subject: Type.String({
     minLength: 1,
-    description: 'Short imperative title of the task, for example "Run unit tests".',
+    description: 'Short imperative title, e.g. "Run unit tests".',
   }),
   description: Type.Optional(
-    Type.String({ description: 'What needs to be done. Optional.' }),
+    Type.String({ description: 'What needs to be done.' }),
   ),
   activeForm: Type.Optional(
     Type.String({
-      description: 'Present-continuous label shown while the task is in progress, for example "Running unit tests".',
+      description: 'Present-continuous label while in progress, e.g. "Running unit tests".',
     }),
   ),
   group: Type.Optional(
     Type.String({
-      description: 'Optional short section header to group related tasks, for example "Planning" or "Verification".',
+      description: 'Optional section header, e.g. "Planning".',
     }),
   ),
   metadata: Type.Optional(
     Type.Record(Type.String(), Type.Unknown(), {
-      description: 'Arbitrary string-keyed metadata for the task.',
+      description: 'Arbitrary string-keyed metadata.',
     }),
   ),
 });
@@ -66,7 +66,7 @@ export const TaskCreateParamsSchema = Type.Object({
 export const TaskUpdateParamsSchema = Type.Object({
   taskId: Type.String({
     minLength: 1,
-    description: 'ID of the task to update, for example "1".',
+    description: 'Task id, e.g. "1".',
   }),
   status: Type.Optional(
     Type.Union([
@@ -74,26 +74,26 @@ export const TaskUpdateParamsSchema = Type.Object({
       Type.Literal('in_progress'),
       Type.Literal('completed'),
       Type.Literal('deleted'),
-    ], { description: 'New status. "deleted" removes the task and clears references to it.' }),
+    ], { description: 'New status. "deleted" removes the task and clears references.' }),
   ),
   subject: Type.Optional(Type.String({ description: 'New imperative title.' })),
   description: Type.Optional(Type.String({ description: 'New description.' })),
   activeForm: Type.Optional(
-    Type.String({ description: 'New present-continuous label shown while in progress.' }),
+    Type.String({ description: 'New present-continuous label.' }),
   ),
   group: Type.Optional(
-    Type.String({ description: 'Section header for grouping tasks. Pass an empty string to clear.' }),
+    Type.String({ description: 'Section header; empty string clears it.' }),
   ),
   owner: Type.Optional(Type.String({ description: 'Agent or person that owns the task.' })),
   addBlocks: Type.Optional(
-    Type.Array(Type.String(), { description: 'Task IDs this task blocks.' }),
+    Type.Array(Type.String(), { description: 'Task ids this task blocks.' }),
   ),
   addBlockedBy: Type.Optional(
-    Type.Array(Type.String(), { description: 'Task IDs that block this task.' }),
+    Type.Array(Type.String(), { description: 'Task ids that block this task.' }),
   ),
   metadata: Type.Optional(
     Type.Record(Type.String(), Type.Unknown(), {
-      description: 'Metadata to shallow-merge into the task. A null value deletes the key.',
+      description: 'Shallow-merged metadata; null deletes a key.',
     }),
   ),
 });
@@ -101,7 +101,7 @@ export const TaskUpdateParamsSchema = Type.Object({
 export const TaskGetParamsSchema = Type.Object({
   taskId: Type.String({
     minLength: 1,
-    description: 'ID of the task to read, for example "1".',
+    description: 'Task id, e.g. "1".',
   }),
 });
 

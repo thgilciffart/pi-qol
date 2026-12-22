@@ -95,6 +95,7 @@ export function isTaskBookkeepingTool(toolName: string): boolean {
  * model's streaming thinking buffer. Zero extra tokens or model calls.
  */
 export function extractThinkingSummary(buffer: string): string | undefined {
+  if (!buffer.includes('*') && !buffer.includes('#')) return undefined;
   let latest: string | undefined;
   const headingPattern = /(?:^|\n)\s*(?:\*\*([^\n*]{3,160})\*\*|#{1,6}\s+([^\n]{3,160}))(?=\s*(?:\n|$))/g;
   for (const match of buffer.matchAll(headingPattern)) {

@@ -10,7 +10,9 @@ import {
 	formatAnswersText,
 	makeAnswer,
 	normalizeQuestions,
+	questionConstraintError,
 	toStructuredOutput,
+	validateQuestions,
 	windowRange,
 } from "../../src/ask-questions/questions.ts";
 import type { RawQuestion } from "../../src/ask-questions/schema.ts";
@@ -94,6 +96,81 @@ describe("normalizeQuestions", () => {
 		assert.equal(question.min, undefined);
 		assert.equal(question.max, undefined);
 		assert.equal(question.otherLabel, DEFAULT_OTHER_LABEL);
+	});
+});
+
+describe("validateQuestions", () => {
+	it("rejects min greater than max", () => {
+		const question = normalize({
+			question: "Pick some",
+			multiple: true,
+			min: 3,
+			max: 2,
+			options: [{ label: "A" }, { label: "B" }, { label: "C" }],
+		});
+		assert.match(questionConstraintError(question) ?? "", /min 3 is greater than max 2/);
+		assert.match(validateQuestions([question]) ?? "", /^Q1: min 3 is greater than max 2; lower min or raise max\.$/);
+	});
+
+	it("counts the typed answer toward selection capacity", () => {
+		const withOther = normalize({
+			question: "Pick two",
+			multiple: true,
+			min: 2,
+			options: [{ label: "A" }],
+		});
+		assert.equal(validateQuestions([withOther]), null);
+		const withoutOther = normalize({
+			question: "Pick two",
+			multiple: true,
+			min: 2,
+			allowOther: false,
+			options: [{ label: "A" }],
+		});
+		assert.match(
+			validateQuestions([withoutOther]) ?? "",
+			/^Q1: min 2 exceeds 1 available answer \(1 option; allowOther off\); lower min, add options, or enable allowOther\.$/,
+		);
+	});
+
+	it("rejects an impossible minimum but allows a nonbinding maximum", () => {
+		const tooHighMin = normalize({
+			question: "Pick four",
+			multiple: true,
+			min: 4,
+			options: [{ label: "A" }, { label: "B" }],
+		});
+		assert.match(
+			validateQuestions([tooHighMin]) ?? "",
+			/Q1: min 4 exceeds 3 available answers \(2 options \+ typed answer\); lower min or add options\./,
+		);
+		const tooHighMax = normalize({
+			question: "Pick up to three",
+			multiple: true,
+			max: 3,
+			allowOther: false,
+			options: [{ label: "A" }, { label: "B" }],
+		});
+		assert.equal(validateQuestions([tooHighMax]), null);
+	});
+
+	it("accepts satisfiable limits and reports all invalid questions", () => {
+		const valid = normalize({
+			question: "Pick some",
+			multiple: true,
+			min: 1,
+			max: 3,
+			options: [{ label: "A" }, { label: "B" }],
+		});
+		assert.equal(validateQuestions([valid]), null);
+		const invalid = normalize({
+			label: "Second",
+			question: "Pick none",
+			multiple: true,
+			max: 0,
+			options: [{ label: "A" }],
+		});
+		assert.equal(validateQuestions([valid, invalid]), "Second: max must be an integer of at least 1.");
 	});
 });
 

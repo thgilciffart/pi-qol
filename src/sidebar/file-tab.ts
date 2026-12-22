@@ -2,6 +2,7 @@ import { basename } from 'node:path';
 import * as PiAgent from '@earendil-works/pi-coding-agent';
 import type { Theme } from '@earendil-works/pi-coding-agent';
 import { decodeKittyPrintable, Markdown, matchesKey, wrapTextWithAnsi } from '@earendil-works/pi-tui';
+import { richMarkdownEnabled } from '../rich-markdown.ts';
 import type { FileContent } from './files.ts';
 import { ScrollBody, type BodyRow } from './scroll-body.ts';
 import { formatHints } from './style.ts';
@@ -17,7 +18,7 @@ export class FileTab implements SidebarTab {
   private pendingLine?: number;
 
   constructor(private file: FileContent, private options: {
-    preferRendered: () => boolean;
+    preferRendered: () => boolean | undefined;
     onRenderedChange: (rendered: boolean) => void;
   }) { this.show(file); }
 
@@ -31,8 +32,7 @@ export class FileTab implements SidebarTab {
     this.file = file;
     this.builtFor = -1;
     this.pendingLine = file.line;
-    // A link to a line opens the source, where line numbers mean something.
-    this.rendered = file.renderable && !file.line && this.options.preferRendered();
+    this.rendered = file.renderable && !file.line && (this.options.preferRendered() ?? richMarkdownEnabled());
   }
 
   toggleRendered(): void {
@@ -49,7 +49,15 @@ export class FileTab implements SidebarTab {
     this.body.clearSelection();
     if (this.rendered && this.file.text !== undefined) {
       const theme = agent.getMarkdownTheme?.();
-      const lines = theme ? new Markdown(this.file.text, 0, 0, theme).render(width) : this.file.text.split('\n');
+      const preview = theme && new Markdown(this.file.text, 0, 0, theme);
+      if (preview) {
+        const invalidate = preview.invalidate.bind(preview);
+        preview.invalidate = () => {
+          invalidate();
+          this.builtFor = -1;
+        };
+      }
+      const lines = preview ? preview.render(width) : this.file.text.split('\n');
       this.body.setRows(lines.map(text => ({ text })));
       return;
     }

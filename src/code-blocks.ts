@@ -1,3 +1,4 @@
+import { codeLabel } from './code-languages.ts';
 import { setBlockRenderer } from './markdown.ts';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import * as PiTui from '@earendil-works/pi-tui';
@@ -207,7 +208,7 @@ function highlightUncached(code: string, label: string, style: CodeBlockStyle): 
   const { theme, color } = style;
   if (isShellLanguage(label) && color) return highlightShell(code, color, label);
   if (/^typ(?:st)?$/i.test(label) && color) return highlightTypst(code, color);
-  const language = LANGUAGE_ALIASES[label.toLowerCase()] ?? label;
+  const language = Object.hasOwn(LANGUAGE_ALIASES, label.toLowerCase()) ? LANGUAGE_ALIASES[label.toLowerCase()] : label;
   if (theme.highlightCode) return theme.highlightCode(code, language || undefined);
   return code.split('\n').map(line => theme.codeBlock(line));
 }
@@ -262,7 +263,7 @@ const continuationMark = (spaces: number) => `${MARK_PREFIX}cont:${spaces}\x07`;
 const CONTINUATION_PATTERN = /\x1b_pi-qol:cont:(\d+)\x07/;
 
 export function renderCodeBlock(code: string, lang: string | undefined, width: number, style: CodeBlockStyle): string[] {
-  const label = (lang ?? '').trim().split(/\s+/)[0] ?? '';
+  const label = stripTerminalSequences(lang ?? '').trim().split(/\s+/)[0] ?? '';
   return style.background
     ? renderCard(code, label, width, style, style.background)
     : renderRuled(code, label, width, style);
@@ -270,7 +271,7 @@ export function renderCodeBlock(code: string, lang: string | undefined, width: n
 
 function renderCard(code: string, label: string, width: number, style: CodeBlockStyle, background: CodeBlockBackground): string[] {
   const { color } = style;
-  const padX = width >= 24 ? 2 : 1;
+  const padX = width >= 24 ? 2 : width >= 3 ? 1 : 0;
   const innerWidth = Math.max(1, width - padX * 2);
   const pad = ' '.repeat(padX);
   const row = (bg: string, content: string) => {
@@ -282,10 +283,12 @@ function renderCard(code: string, label: string, width: number, style: CodeBlock
 
   const lines: string[] = [];
   const button = style.copyUrl ? copyButton(style.copyUrl(code), color) : undefined;
-  const showButton = !!button && visibleWidth(label) + 1 + visibleWidth(button) <= innerWidth;
+  const available = button ? innerWidth - visibleWidth(button) - 1 : -1;
+  const showButton = button && visibleWidth(label) <= available;
+  const title = codeLabel(label, showButton ? available : innerWidth);
   if (label || showButton) {
-    const name = label ? (color ? color('muted', label) : label) : '';
-    const right = showButton ? button! : '';
+    const name = color && title ? color('muted', title) : title;
+    const right = showButton ? button : '';
     const gap = ' '.repeat(Math.max(0, innerWidth - visibleWidth(name) - visibleWidth(right)));
     lines.push(row(background.header, name + gap + right) + SKIP_MARK);
   }
@@ -326,9 +329,11 @@ export function copyTarget(url: string): { code?: string } | undefined {
 
 function renderRuled(code: string, label: string, width: number, style: CodeBlockStyle): string[] {
   const { theme } = style;
-  const indent = theme.codeBlockIndent ?? '  ';
-  const ruleWidth = Math.max(4, Math.min(width, MAX_RULE_WIDTH));
-  const labelText = label ? `─ ${label} ` : '';
+  const margin = theme.codeBlockIndent ?? '  ';
+  const indent = width > visibleWidth(margin) ? margin : '';
+  const ruleWidth = Math.max(1, Math.min(width, MAX_RULE_WIDTH));
+  const title = codeLabel(label, ruleWidth - 4);
+  const labelText = title ? `─ ${title} ` : '';
   const top = theme.codeBlockBorder(labelText + '─'.repeat(Math.max(1, ruleWidth - visibleWidth(labelText)))) + SKIP_MARK;
   const bottom = theme.codeBlockBorder('─'.repeat(ruleWidth)) + SKIP_MARK;
   const innerWidth = Math.max(1, width - visibleWidth(indent));

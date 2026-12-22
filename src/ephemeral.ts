@@ -66,13 +66,27 @@ export async function saveSessionToDisk(sessionManager: SessionManager): Promise
 	} catch (error) {
 		throw new Error(`Could not create ${path}: ${errorMessage(error)}`);
 	}
-	internals.persist = true;
-	internals.sessionFile = path;
-	internals.sessionDir = dir;
-	internals.flushed = true;
-	if (sessionManager.isPersisted() !== true || sessionManager.getSessionFile() !== path) {
+	const previous = {
+		persist: internals.persist,
+		sessionFile: internals.sessionFile,
+		sessionDir: internals.sessionDir,
+		flushed: internals.flushed,
+	};
+	try {
+		internals.persist = true;
+		internals.sessionFile = path;
+		internals.sessionDir = dir;
+		internals.flushed = true;
+		if (sessionManager.isPersisted() !== true || sessionManager.getSessionFile() !== path) {
+			throw new Error("Pi did not accept the session file.");
+		}
+	} catch (error) {
+		internals.persist = previous.persist;
+		internals.sessionFile = previous.sessionFile;
+		internals.sessionDir = previous.sessionDir;
+		internals.flushed = previous.flushed;
 		await unlink(path).catch(() => {});
-		throw new Error("Pi did not accept the session file.");
+		throw error;
 	}
 	ephemeralSessionDirs.delete(sessionManager);
 	return path;

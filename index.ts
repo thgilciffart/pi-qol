@@ -4,6 +4,7 @@ import ephemeral from './src/ephemeral.ts';
 import betterExport from './src/export/index.ts';
 import workingTimer from './src/working-timer.ts';
 import latex from './src/latex.ts';
+import richMarkdown from './src/rich-markdown.ts';
 import metrics from './src/metrics.ts';
 import autocomplete from './src/autocomplete.ts';
 import goal from './src/goal.ts';
@@ -29,6 +30,7 @@ const MODULES: Record<FeatureId, (pi: ExtensionAPI) => void> = {
   export: betterExport,
   metrics,
   latex,
+  markdown: richMarkdown,
   'working-timer': workingTimer,
   goal,
   tasks,

@@ -13,7 +13,7 @@ import { FileTab } from './file-tab.ts';
 import { loadFile } from './files.ts';
 import { LauncherTab } from './launcher-tab.ts';
 import { createOrphanSweeper } from './orphan-sweep.ts';
-import { LINK_GUIDELINE, mentionedFiles, parseFileLink, type FileTarget } from './links.ts';
+import { fileLinkTargets, LINK_GUIDELINE, mentionedFiles, parseFileLink, type FileTarget } from './links.ts';
 import { clampWidth, loadSettings, saveSettings, WIDTH_STEP, type SidebarSettings } from './settings.ts';
 import { listSideChats, readSessionFileBranch, resumeSideChat, sideEntries, startSideChat,
   type MainSendMode, type MainSendResult, type MainThreadSnapshot, type SideChatSource } from './side-chat.ts';
@@ -231,10 +231,7 @@ class SidebarController {
     if (this.originalOpenUrl || typeof this.tui.openUrl !== 'function') return;
     const original = this.tui.openUrl;
     this.originalOpenUrl = original;
-    this.tui.openUrl = url => {
-      if (!parseFileLink(url, this.cwd)) { original(url); return; }
-      void this.openLink(url).then(opened => { if (!opened) original(url); }).catch(() => original(url));
-    };
+    this.tui.openUrl = url => this.openLink(url);
   }
 
   /** Dim the left main-chat pane whenever the sidebar is expanded and focused, and time each frame of the split. */
@@ -274,13 +271,15 @@ class SidebarController {
     };
   }
 
-  /** A relative link inside a previewed file points next to it; otherwise into the project. */
-  private async openLink(url: string): Promise<boolean> {
-    const here = parseFileLink(url, this.cwd);
-    if (here && await this.openFile(here)) return true;
-    const from = this.sidebar?.current instanceof FileTab ? this.sidebar.current.path : undefined;
-    const nearby = from && parseFileLink(url, dirname(from));
-    return nearby ? this.openFile(nearby) : false;
+  private openLink(href: string, from?: string): void {
+    const targets = fileLinkTargets({ href, cwd: this.cwd, from });
+    const fallback = this.originalOpenUrl;
+    if (!targets.length) { fallback?.(href); return; }
+    const open = async () => {
+      for (const target of targets) if (await this.openFile(target)) return true;
+      return false;
+    };
+    void open().catch(() => false).then(opened => { if (!opened) fallback?.(href); });
   }
 
   private targetCols(collapsed: boolean): number {
@@ -449,7 +448,7 @@ class SidebarController {
       dragTo: screenX => this.dragTo(screenX),
       dragEnd: () => this.dragEnd(),
       copy: text => { void Promise.resolve(agent.copyToClipboard?.(text)).catch(() => {}); },
-      openUrl: url => { this.tui.openUrl?.(url); },
+      openUrl: url => this.openLink(url, sidebar.current instanceof FileTab ? sidebar.current.path : undefined),
       initialCollapsed,
     });
     this.sidebar = sidebar;
@@ -506,8 +505,8 @@ class SidebarController {
     const open = sidebar.find(`file:${file.path}`);
     if (open instanceof FileTab) open.show(file);
     sidebar.show(open ?? new FileTab(file, {
-      preferRendered: () => this.settings.rendered,
-      onRenderedChange: rendered => { this.settings.rendered = rendered; this.save(); },
+      preferRendered: () => (this.settings.renderedChosen || this.settings.rendered) ? this.settings.rendered : undefined,
+      onRenderedChange: rendered => { this.settings.rendered = rendered; this.settings.renderedChosen = true; this.save(); },
     }));
     this.focus();
     return true;
@@ -789,11 +788,11 @@ export default function sidebar(pi: ExtensionAPI, options: SidebarFeatureOptions
     if ('prompt' in event && typeof event.prompt === 'string' && event.prompt.includes('@side:')) {
       const mentioned = resolveSideMentions(event.prompt, await getSideChats());
       if (mentioned.length) {
-        const refs = mentioned.map(c => `"${c.title}" (side_chat: "${c.slug}")`).join(', ');
+        const refs = mentioned.map(c => JSON.stringify(c.id)).join(', ');
         return {
           message: {
             customType: 'pi-qol-side-mention',
-            content: `The user referenced side chat(s): ${refs}. Call \`read_side_chat\` to inspect them before answering.`,
+            content: `Before answering, call read_side_chat for each side_chat in [${refs}].`,
             display: false,
           },
         };

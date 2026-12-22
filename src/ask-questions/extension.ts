@@ -10,6 +10,7 @@ import {
 	formatAnswersText,
 	normalizeQuestions,
 	toStructuredOutput,
+	validateQuestions,
 } from "./questions.ts";
 import {
 	defaultAskQuestionsConfigPath,
@@ -32,25 +33,7 @@ export interface AskToolDetails {
 	questions: NormalizedQuestion[];
 }
 
-const TOOL_DESCRIPTION = `Ask the user one or more questions. Use it when you need a decision, preference, or fact that only the user can give.
-
-Question types:
-- Questions are single choice by default. Set multiple: true for multi-select.
-- A question with no options is free text.
-- Option questions also accept one typed answer, unless allowOther is false.
-- Set required: false to make a question skippable, selected: true to preselect an option, and min or max to limit selections.
-
-Modes:
-- mode: "urgent" waits for the answers before any further work.
-- mode: "background" (default) returns at once so you can keep working. The answers arrive as a steering message at the next model or tool boundary, before further work. It does not abort a running response or tool. Outside the terminal UI, background waits like urgent.
-- noWait is an old alias: true means background, false means urgent. An explicit mode wins.
-
-Guidelines:
-- Use this tool instead of asking in prose when you need the answer to proceed.
-- Group related questions into one call (2 to 6 questions).
-- Give concrete, labeled options when you can. Use free text only when the answer is open.
-- Put recommended options first.
-- Use urgent when you need the answer before any further work. Use background only when you have independent work to do.`;
+const TOOL_DESCRIPTION = "Collect user-only decisions or facts. Use urgent if blocked.";
 
 const NO_UI_TEXT = "Interactive UI is not available in this mode. Ask the user these questions in your reply instead:";
 
@@ -65,11 +48,6 @@ function questionsAsText(questions: NormalizedQuestion[]): string {
 			return `${index + 1}. ${question.question}${optional}${options}`;
 		})
 		.join("\n");
-}
-
-function resultContent(result: AskResult): string {
-	const text = formatAnswersText(result);
-	return result.cancelled ? text : `User answered:\n${text}`;
 }
 
 function resultDetails(result: AskResult, questions: NormalizedQuestion[]): AskToolDetails {
@@ -158,8 +136,8 @@ export default function askQuestionsExtension(pi: ExtensionAPI, options: AskQues
 						return;
 					}
 					const content = result.cancelled && survey.closedBy
-						? `The background questionnaire closed before the user answered because ${survey.closedBy} replaced it. Ask again if you still need these answers.`
-						: resultContent(result);
+						? `The background questionnaire closed before the user answered because ${survey.closedBy} replaced it. Ask again if needed.`
+						: formatAnswersText(result);
 					try {
 						pi.sendMessage(
 							{ customType: "ask_user:answers", content, display: true, details: resultDetails(result, questions) },
@@ -208,11 +186,10 @@ export default function askQuestionsExtension(pi: ExtensionAPI, options: AskQues
 		label: "Ask User",
 		description: TOOL_DESCRIPTION,
 		promptSnippet:
-			"ask_user: ask the user structured questions in an interactive questionnaire (tabs, multi-select, free-form).",
+			"Ask the user a choice or free-text question.",
 		promptGuidelines: [
-			"Use ask_user when you need a decision or missing detail from the user. Put related questions in one call.",
-			"Give ask_user questions labeled options where possible. Keep each question self-contained. Put recommended options first.",
-			'Use mode: "urgent" when you need the answer before any further work. Use mode: "background" (default) when you have independent work. Background answers arrive at the next model or tool boundary.',
+			"Use ask_user instead of prose when you need an answer to proceed. Group related questions in one call with labeled options, recommended first.",
+			'Use mode: "urgent" when blocked; "background" (default) when you have other work. Background answers arrive at the next model or tool boundary.',
 		],
 		parameters: AskUserParamsSchema,
 		outputSchema: AskUserOutputSchema,
@@ -229,6 +206,14 @@ export default function askQuestionsExtension(pi: ExtensionAPI, options: AskQues
 			if (questions.length === 0) {
 				return {
 					content: [{ type: "text", text: "No questions were provided." }],
+					details: { cancelled: true, answers: [], questions },
+					isError: true,
+				};
+			}
+			const constraintError = validateQuestions(questions);
+			if (constraintError) {
+				return {
+					content: [{ type: "text", text: constraintError }],
 					details: { cancelled: true, answers: [], questions },
 					isError: true,
 				};
@@ -252,7 +237,7 @@ export default function askQuestionsExtension(pi: ExtensionAPI, options: AskQues
 						content: [
 							{
 								type: "text",
-								text: "Another background questionnaire is already open. Wait for its answers before asking again.",
+								text: "A background questionnaire is already open. Wait for its answers.",
 							},
 						],
 						details: { cancelled: true, pending: true, answers: [], questions },
@@ -264,7 +249,7 @@ export default function askQuestionsExtension(pi: ExtensionAPI, options: AskQues
 					content: [
 						{
 							type: "text",
-							text: "The user sees the questionnaire in the background. Continue with other work. The answers arrive as a steering message at the next model or tool boundary. Use them before further work.",
+							text: "Questionnaire opened in the background. Continue other work; answers arrive as steering at the next model or tool boundary.",
 						},
 					],
 					details: { cancelled: false, pending: true, answers: [], questions },
@@ -274,7 +259,7 @@ export default function askQuestionsExtension(pi: ExtensionAPI, options: AskQues
 
 			const result = await askQuestions(ctx, questions, { ...options, signal });
 			return {
-				content: [{ type: "text", text: resultContent(result) }],
+				content: [{ type: "text", text: formatAnswersText(result) }],
 				details: resultDetails(result, questions),
 				structuredContent: toStructuredOutput(result),
 			};

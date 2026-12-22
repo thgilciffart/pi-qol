@@ -51,7 +51,7 @@ describe('shell highlighting', () => {
 describe('code block rendering', () => {
   test('frames code with a labelled rule and no raw fences', () => {
     const lines = renderCodeBlock('let x = 1;', 'ts', 20, { theme }).map(stripTerminalSequences);
-    expect(lines).toEqual(['─ ts ───────────────', '  1  {ts}let x = 1;', '────────────────────']);
+    expect(lines).toEqual(['─  TypeScript ─────', '  1  {ts}let x = 1;', '────────────────────']);
     expect(lines.join('\n')).not.toContain('```');
   });
 
@@ -92,7 +92,7 @@ describe('Markdown integration', () => {
     expect(installCodeBlocks(Markdown, () => ({ color: tag }))).toBe(true);
     installCodeBlocks(Markdown, () => ({ color: tag }));
     const after = render();
-    expect(after[0]).toBe('─ bash ' + '─'.repeat(73));
+    expect(after[0]).toBe('─  Bash ' + '─'.repeat(71));
     expect(after.at(-1)).toBe('─'.repeat(80));
     expect(after[1]).toBe('  <syntaxComment>1</>  <syntaxFunction>sudo</> <syntaxFunction>du</> <syntaxType>-xsh</> <text>/</>');
 
@@ -107,7 +107,7 @@ describe('card layout', () => {
   test('draws a header bar, padded body rows, and fills every row to the width', () => {
     const lines = renderCodeBlock('ls', 'bash', 30, { theme, background });
     expect(lines.map(stripTerminalSequences)).toEqual([
-      '  bash' + ' '.repeat(24),
+      '   Bash' + ' '.repeat(22),
       ' '.repeat(30),
       '  1  {bash}ls' + ' '.repeat(17),
       ' '.repeat(30),
@@ -209,7 +209,7 @@ describe('copy button', () => {
     const code = 'sudo du -xsh /';
     const [header] = renderCodeBlock(code, 'bash', 40, { theme, background, copyUrl: copyUrlFor });
     const text = strip(header!);
-    expect(text).toBe('  bash' + ' '.repeat(26) + '⧉ Copy  ');
+    expect(text).toBe('   Bash' + ' '.repeat(24) + '⧉ Copy  ');
     expect(visibleWidth(header!)).toBe(40);
     const url = getOsc8LinkAtColumn(header!, text.indexOf('Copy'));
     expect(url).toBe(copyUrlFor(code));
@@ -260,4 +260,29 @@ test('a code block is highlighted once, however often it is re-wrapped to a new 
   expect(calls).toBe(1);
   renderCodeBlock('const a = 1;\nconst b = 3;', 'ts', 40, { theme: counting });
   expect(calls).toBe(2);
+});
+
+describe('code language headers', () => {
+  const background = cardBackground('\x1b[48;2;30;30;30m');
+  test('normalizes names without changing the highlighting or copy input', () => {
+    for (const [fence, title] of [['py', ' Python'], ['python', ' Python'], ['JS', ' JavaScript'],
+      ['ts', ' TypeScript'], ['cpp', ' C++'], ['csharp', ' C#'], ['MyDSL', 'MyDSL']]) {
+      const [header, , code] = renderCodeBlock('sample', fence + ' title=example', 40, { theme, background, copyUrl: copyUrlFor });
+      expect(strip(header)).toContain(title);
+      expect(strip(code)).toContain('{' + fence + '}sample');
+      expect(copyTarget(getOsc8LinkAtColumn(header, 35) ?? '')?.code).toBe('sample');
+    }
+  });
+
+  test('keeps the copy target when only the alias fits and bounds long labels', () => {
+    const style = { theme, background, copyUrl: copyUrlFor };
+    expect(strip(renderCodeBlock('x', 'ts', 12, style)[0])).toContain('ts  ⧉ Copy');
+    for (const width of [1, 2, 5, 12, 20, 30]) {
+      for (const label of ['typescript', 'unknown-language-with-long-name', '文'.repeat(25)]) {
+        for (const options of [style, { theme }]) {
+          expect(visibleWidth(renderCodeBlock('x', label, width, options)[0])).toBeLessThanOrEqual(width);
+        }
+      }
+    }
+  });
 });

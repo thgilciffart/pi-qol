@@ -70,7 +70,7 @@ export async function collectSideChats(
       if (saved.preview && !existing.preview) existing.preview = saved.preview;
       continue;
     }
-    const id = basename(saved.path, '.jsonl');
+    const id = saved.id ?? basename(saved.path, '.jsonl');
     list.push({
       id,
       title: saved.title,
@@ -92,11 +92,13 @@ export async function collectSideChats(
 export function matchSideChat(chats: readonly LiveSideChat[], selector: string): LiveSideChat | undefined {
   const needle = selector.trim().replace(/^@side:/i, '').toLowerCase();
   if (!needle) return undefined;
-  return chats.find(c =>
+  const byId = chats.find(c => c.id.toLowerCase() === needle);
+  if (byId) return byId;
+  const stable = chats.find(c =>
     c.slug.toLowerCase() === needle
-    || c.title.toLowerCase() === needle
-    || c.id.toLowerCase() === needle
-    || (c.path && basename(c.path, '.jsonl').toLowerCase() === needle))
+    || (c.path && basename(c.path, '.jsonl').toLowerCase() === needle));
+  if (stable) return stable;
+  return chats.find(c => c.title.toLowerCase() === needle)
     ?? chats.find(c =>
       c.slug.toLowerCase().includes(needle)
       || c.title.toLowerCase().includes(needle)
@@ -105,16 +107,16 @@ export function matchSideChat(chats: readonly LiveSideChat[], selector: string):
 
 const READ_SIDE_CHAT_PARAMS = Type.Object({
   side_chat: Type.Optional(Type.String({
-    description: 'Title, @side:slug, or ID of the side chat to read. Omit to list all open and saved side chats for the current thread.',
+    description: 'Side chat title, @side:slug, or session ID. Omit to list open and saved side chats.',
   })),
   query: Type.Optional(Type.String({
-    description: 'Optional case-insensitive keyword filter when reading a side chat.',
+    description: 'Case-insensitive keyword filter.',
   })),
   limit: Type.Optional(Type.Number({
-    description: 'Maximum number of recent items to return (default 30, max 200).',
+    description: 'Recent items to return (default 30, max 200).',
   })),
   include_tools: Type.Optional(Type.Boolean({
-    description: 'When true, include full tool call arguments and results. Default false (compact one-line tool summaries).',
+    description: 'Show truncated tool inputs and results instead of summaries.',
   })),
 });
 
@@ -125,8 +127,8 @@ export function createReadSideChatTool(
   return {
     name: 'read_side_chat',
     label: 'Read side chat',
-    description: 'List or read side chats belonging to this main thread (both currently open tabs and saved side chats). Call with no arguments to list available side chats, or pass side_chat to read its messages.',
-    promptSnippet: 'read_side_chat: List or read side chats for this thread (pass side_chat title/slug/id to read, or omit to list).',
+    description: 'List or read side chats for this thread.',
+    promptSnippet: 'List or read this thread\'s side chats (omit side_chat to list).',
     parameters: READ_SIDE_CHAT_PARAMS,
     async execute(_toolCallId, params) {
       const chats = await getSideChats();
@@ -153,7 +155,7 @@ export function createReadSideChatTool(
           details: { found: false },
         };
       }
-      const meta = `Side chat: "${target.title}" (@side:${target.slug}${target.working ? ', working' : ''})`;
+      const meta = `@side:${target.slug}${target.working ? ' · working' : ''}`;
       const text = formatThreadSlice(
         target.readEntries(),
         `Side chat "${target.title}"`,

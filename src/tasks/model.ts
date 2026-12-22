@@ -254,20 +254,29 @@ export function updateTask(state: TaskState, input: TaskUpdateInput): TaskUpdate
   return { kind: 'updated', state: { ...state, tasks }, task: updated };
 }
 
-export function openBlockers(state: TaskState, task: Task): TaskId[] {
+function openBlockersFrom(byId: ReadonlyMap<TaskId, Task>, task: Task): TaskId[] {
+  if (!task.blockedBy.length) return [];
+  const blockers = new Set<TaskId>();
+  for (const id of task.blockedBy) {
+    const blocker = byId.get(id);
+    if (blocker && blocker.status !== 'completed') blockers.add(id);
+  }
+  return [...blockers];
+}
+
+function taskIndex(state: TaskState) {
   const byId = new Map<TaskId, Task>();
   for (const item of state.tasks) byId.set(item.id, item);
-  const blockers: TaskId[] = [];
-  for (const id of task.blockedBy) {
-    if (blockers.includes(id)) continue;
-    const blocker = byId.get(id);
-    if (blocker && blocker.status !== 'completed') blockers.push(id);
-  }
-  return blockers;
+  return byId;
+}
+
+export function openBlockers(state: TaskState, task: Task): TaskId[] {
+  return task.blockedBy.length ? openBlockersFrom(taskIndex(state), task) : [];
 }
 
 export function listTasks(state: TaskState): Task[] {
-  return state.tasks.map(task => ({ ...task, blockedBy: openBlockers(state, task) }));
+  const byId = taskIndex(state);
+  return state.tasks.map(task => ({ ...task, blockedBy: openBlockersFrom(byId, task) }));
 }
 
 function toTaskSnapshot(task: Task): TaskSnapshot {

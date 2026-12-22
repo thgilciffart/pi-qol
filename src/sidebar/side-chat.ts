@@ -25,13 +25,13 @@ export function isOwnExtension(path: string): boolean {
 }
 
 export const SIDE_CHAT_RULES = `## Side chat
-You are in a side chat. The user opened it next to their main chat, which may be working in the same project at the same time.
-- Answer questions, explain, and explore freely.
-- Do not change files or run commands that change state unless the user asks for it in this side chat.
+You are in a side chat beside the user's main chat, which may be working in the same project.
+- Answer, explain, and explore freely.
+- Do not change files or run state-changing commands unless the user asks for it in this side chat.
 - If they ask for a change, keep it narrow and avoid files the main chat is likely changing.
-- Your initial history is a snapshot of the main thread from when this side chat started. Call read_main_thread when you need newer messages or live updates from the main thread.
+- Your history is a snapshot of the main thread from when this side chat started. Only call read_main_thread when you need newer messages or live status.
 - Only call send_to_main_thread when the user explicitly asks you in this side chat to send, relay, or hand off a message to the main thread. Never call it unprompted.
-- ask_user is not available here. If you need a decision from the user, ask in your reply.`;
+- ask_user is not available here. Ask the user in your reply instead.`;
 
 /**
  * Pi's CLI hands its built-in extensions (MCP, codemode, tool_search) to its resource loader as
@@ -53,7 +53,7 @@ export function sideChatDir(parentFile: string): string {
   return join(dirname(parentFile), 'sidechats', basename(parentFile, '.jsonl'));
 }
 
-export interface SideChatInfo { path: string; title: string; preview?: string; modified: Date }
+export interface SideChatInfo { id?: string; path: string; title: string; preview?: string; modified: Date }
 
 function userMessagePreview(content: unknown): string | undefined {
   const raw = typeof content === 'string'
@@ -73,16 +73,19 @@ export async function listSideChats(parentFile: string | undefined): Promise<Sid
   const chats = await Promise.all(names.map(async (name): Promise<SideChatInfo | undefined> => {
     const path = join(dir, name);
     try {
-      const [info, text] = await Promise.all([stat(path), readFile(path, 'utf8')]);
+      const info = await stat(path);
       if (!info.isFile()) return undefined;
+      const text = await readFile(path, 'utf8');
+      let id: string | undefined;
       let title = 'Side chat';
       let afterMarker = false;
       let lastPrompt: string | undefined;
       for (const line of text.split('\n')) {
         if (!line.trim()) continue;
         try {
-          const entry = JSON.parse(line) as { type?: string; name?: string; customType?: string; message?: { role?: string; content?: unknown } };
-          if (entry.type === 'session_info' && entry.name) title = entry.name;
+          const entry = JSON.parse(line) as { type?: string; id?: string; name?: string; customType?: string; message?: { role?: string; content?: unknown } };
+          if (entry.type === 'session' && typeof entry.id === 'string') id = entry.id;
+          else if (entry.type === 'session_info' && entry.name) title = entry.name;
           else if (entry.type === 'custom' && entry.customType === SIDE_CHAT_ENTRY) afterMarker = true;
           else if (afterMarker && entry.type === 'message' && entry.message?.role === 'user') {
             const snippet = userMessagePreview(entry.message.content);
@@ -91,7 +94,7 @@ export async function listSideChats(parentFile: string | undefined): Promise<Sid
         } catch {}
       }
       const preview = lastPrompt && lastPrompt !== title ? lastPrompt : undefined;
-      return { path, title, ...(preview ? { preview } : {}), modified: info.mtime };
+      return { id: id ?? basename(name, '.jsonl'), path, title, ...(preview ? { preview } : {}), modified: info.mtime };
     } catch { return undefined; }
   }));
   return chats.filter((chat): chat is SideChatInfo => !!chat).sort((a, b) => b.modified.getTime() - a.modified.getTime());
@@ -149,7 +152,7 @@ export function formatTranscriptItem(item: TranscriptItem, includeTools: boolean
           .join(', ');
         return `- [tool:${item.name} (${status})]${argSummary ? ` ${argSummary}` : ''}`;
       }
-      const args = JSON.stringify(item.args, null, 2).slice(0, 800);
+      const args = JSON.stringify(item.args).slice(0, 800);
       const out = item.result
         ? item.result.content.map(b => b.type === 'text' ? (b.text ?? '') : `[${b.type}]`).join('\n').slice(0, 1500)
         : (item.interrupted ?? '(pending)');
@@ -245,7 +248,7 @@ export function formatHandoffMessage(title: string, sideChatId: string, request?
   const cleanTitle = title.trim() || 'Side chat';
   const trimmed = request?.trim();
   const intro = `[From side chat "${cleanTitle}"]\n`
-    + `I had a side conversation in "${cleanTitle}". Call \`read_side_chat\` with \`side_chat: "${sideChatId}"\` to read the relevant context before proceeding.`;
+    + `Call \`read_side_chat\` with \`side_chat: "${sideChatId}"\` for context before proceeding.`;
   return trimmed
     ? `${intro}\n\nRequest:\n${trimmed}`
     : `${intro}\n\nPlease review the side chat findings and continue from there.`;
@@ -253,19 +256,19 @@ export function formatHandoffMessage(title: string, sideChatId: string, request?
 
 const READ_MAIN_THREAD_PARAMS = Type.Object({
   since_fork: Type.Optional(Type.Boolean({
-    description: 'When true (default), return only messages added to the main thread after this side chat started. Set false to read the full active branch.',
+    description: 'Return only messages added after this side chat started (default true). Set false for the full active branch.',
   })),
   since_last_read: Type.Optional(Type.Boolean({
-    description: 'When true, return only messages added since your previous read_main_thread call (falls back to since_fork on the first call).',
+    description: 'Return only messages added since your previous read (first call falls back to since_fork).',
   })),
   query: Type.Optional(Type.String({
-    description: 'Optional case-insensitive keyword filter to return only matching messages.',
+    description: 'Case-insensitive keyword filter.',
   })),
   limit: Type.Optional(Type.Number({
-    description: 'Maximum number of recent items to return (default 30, max 200).',
+    description: 'Recent items to return (default 30, max 200).',
   })),
   include_tools: Type.Optional(Type.Boolean({
-    description: 'When true, include full tool call arguments and results. Default false (compact one-line tool summaries).',
+    description: 'Show truncated tool inputs and results instead of summaries.',
   })),
 });
 
@@ -277,8 +280,8 @@ export function createReadMainThreadTool(
   return {
     name: 'read_main_thread',
     label: 'Read main thread',
-    description: 'Read live messages and status from the parent main thread next to this side chat, including anything that happened after this side chat was opened.',
-    promptSnippet: 'read_main_thread: Read live messages and idle/working status from the parent main thread (supports since_fork, since_last_read, and query).',
+    description: 'Read parent messages and current status.',
+    promptSnippet: 'Read newer messages and status from the parent main thread.',
     parameters: READ_MAIN_THREAD_PARAMS,
     async execute(_toolCallId, params) {
       const { entries, status } = readMain();
@@ -299,10 +302,10 @@ export function createReadMainThreadTool(
 
 const SEND_TO_MAIN_PARAMS = Type.Object({
   request: Type.String({
-    description: 'The request, decision, or instruction to send to the main thread. The main agent will also be told to call read_side_chat for full context.',
+    description: 'Request, decision, or instruction for the main thread; the main agent is told to call read_side_chat for context.',
   }),
   mode: Type.Optional(Type.Union([Type.Literal('queue'), Type.Literal('steer')], {
-    description: 'Delivery mode if the main thread is busy: "queue" (default, follow-up after current turn) or "steer" (interrupt/steer the active turn).',
+    description: 'If main is busy: "queue" (default, after current turn) or "steer" (interrupt active turn).',
   })),
 });
 
@@ -313,8 +316,8 @@ export function createSendToMainTool(
   return {
     name: 'send_to_main_thread',
     label: 'Send to main thread',
-    description: 'Send a message/request from this side chat back to the main thread, instructing the main agent to call read_side_chat for context. ONLY call this when the user explicitly asks you to send or relay something to the main thread.',
-    promptSnippet: 'send_to_main_thread: Relay a message to the main thread (queue or steer). Only call when explicitly asked by the user.',
+    description: 'Relay a request to main only when explicitly asked by the user.',
+    promptSnippet: 'Relay a message to the main thread. Only when explicitly asked by the user.',
     parameters: SEND_TO_MAIN_PARAMS,
     async execute(_toolCallId, params) {
       const { title, id } = getMeta();
@@ -414,7 +417,7 @@ async function open(manager: SessionManager, source: SideChatSource): Promise<Ag
     customTools.push(createSendToMainTool(
       () => ({
         title: manager.getSessionName() ?? 'Side chat',
-        id: manager.getSessionName() ?? manager.getSessionId(),
+        id: manager.getSessionId(),
       }),
       source.sendToMain,
     ));

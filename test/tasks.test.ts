@@ -33,7 +33,7 @@ import {
   parseTasksCommand,
   tasksCompletions,
 } from '../src/tasks/commands.ts';
-import { tasksContext } from '../src/tasks/prompts.ts';
+import { TASK_PROMPT_GUIDELINES, tasksContext } from '../src/tasks/prompts.ts';
 import { TaskToolDetailsSchema } from '../src/tasks/schema.ts';
 import {
   MAX_VISIBLE_TASKS,
@@ -367,6 +367,14 @@ describe('/tasks command parsing and formatting', () => {
     let state = buildTasks([{ subject: 'A' }, { subject: 'B' }]);
     state = updateTask(state, { taskId: parseTaskId('2'), addBlockedBy: ['1'] }).state;
     expect(tasksContext(state)).toContain('#2 [pending] B · blocked by #1');
+  });
+
+  test('context reminder and guidelines preserve core task rules', () => {
+    expect(tasksContext(buildTasks([{ subject: 'A' }]))).toContain('in_progress before starting');
+    const guidelines = TASK_PROMPT_GUIDELINES.join('\n');
+    expect(guidelines).toContain('3 or more steps');
+    expect(guidelines).toContain('never start a task blocked');
+    expect(guidelines).toContain('clears automatically');
   });
 });
 

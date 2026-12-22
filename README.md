@@ -49,7 +49,7 @@ For the development version, use `pi install git:github.com/thgilciffart/pi-qol`
 
 ## Configure pi-qol
 
-Run `/qol`. All features except autocomplete start on.
+Run `/qol`. Autocomplete and Rich Markdown start off. All other features start on.
 
 - Tab and Shift+Tab switch tabs.
 - Up and Down select a row.
@@ -185,7 +185,7 @@ Inline math such as `$x^2$`, `\(\alpha + \beta\)`, fractions, and limits is type
 
 ## Code blocks
 
-Code blocks show as cards with the language, line numbers, and shell and Typst highlighting. In Pi fullscreen mode, each card has a Copy button. Copied text leaves out line numbers.
+Code cards show a language icon, a normalized name such as Python or JavaScript, and line numbers. Icons use Nerd Fonts. Set `PI_QOL_CODE_ICONS=0` to hide them. Shell and Typst have dedicated highlighting. In Pi fullscreen mode, each card has a Copy button. Copied text leaves out line numbers.
 
 ## Customise the status line
 
@@ -288,6 +288,8 @@ In fullscreen mode, a `‹` chevron sits in the top-right corner to expand or co
 | Escape | Close a file or launcher; in a side chat, stop streaming, jump to bottom, or return to the main chat. |
 
 Side chats run a separate agent starting from a fork of your conversation at the current branch point, with a multiline Pi editor, `/` slash commands (`/send [queue|steer] [request]`, `/model`, `/thinking`, `/compact`, `/name`, `/copy`, `/steer`, `/archive`, `/help`, `/skill:*`, prompt templates), `@file` autocomplete, `!cmd` / `!!cmd` bash commands, `Shift+Tab` / `Alt+,` / `Alt+.` thinking switching, `Ctrl+P` model cycling, and a full status line. They have `read_main_thread` to check newer messages in the live parent thread and `send_to_main_thread` (only when you explicitly ask) to hand off back to main. In the main chat, type `@side:` to autocomplete and mention any open or saved side chat, and the main agent can inspect it via `read_side_chat`. Saved side chats live next to the parent session under `sidechats/<session>/` (archived ones move to `archived/`); empty ones are discarded on close.
+
+Run `/qol on markdown` or enable **Rich Markdown** under **Display** to open Markdown files rendered by default. Press `p` to switch views. In chat and previews, headings hide the leading hashes. With Pi images enabled on a compatible terminal, short plain ASCII headings (H1–H5) use progressively smaller inline graphics. These headings cannot be selected as text. H6, formatted headings, and headings that do not fit use styled text. Rich Markdown shows narrow tables as labeled rows, decodes HTML entities, and formats simple inline tags such as `<kbd>` and `<br>`. Images appear as labeled links, with the destination printed when hyperlinks are unavailable. Pi does not fetch the images.
 
 pi-qol remembers the sidebar width and whether Markdown opens rendered, in `~/.pi/agent/pi-qol/sidebar.json`. A link to a line always opens the source.
 

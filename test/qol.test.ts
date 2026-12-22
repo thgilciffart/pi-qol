@@ -354,6 +354,18 @@ describe('/qol on, off, and reset', () => {
     } finally { await h.cleanup(); }
   });
 
+  test('Rich Markdown is opt-in and preserves independent display preferences', async () => {
+    const h = await harness({ config: { version: 1, features: { latex: false } } });
+    try {
+      expect(expandFeatures((await h.readConfig()).config).markdown).toBe(false);
+      await h.run('on markdown');
+      expect((await h.readConfig()).config.features).toEqual({ latex: false, markdown: true });
+      await h.run('off markdown');
+      expect((await h.readConfig()).config.features).toEqual({ latex: false });
+      expect(h.session.reloads()).toBe(2);
+    } finally { await h.cleanup(); }
+  });
+
   test('domain targets toggle every feature in the domain', async () => {
     const h = await harness();
     try {
@@ -361,7 +373,7 @@ describe('/qol on, off, and reset', () => {
       expect((await h.readConfig()).config).toEqual({ version: 1, features: { preview: false, 'status-line': false, 'code-blocks': false, metrics: false, 'working-timer': false, latex: false } });
       expect(h.session.notifications.at(-1)!.message).toBe('Display domain off.');
       await h.run('on domain:display');
-      expect((await h.readConfig()).config).toEqual(defaultQolConfig());
+      expect((await h.readConfig()).config).toEqual({ version: 1, features: { markdown: true } });
     } finally { await h.cleanup(); }
   });
 

@@ -96,7 +96,7 @@ export function sameFeatures(a: QolConfig, b: QolConfig): boolean {
   return FEATURES.every(feature => left[feature.id] === right[feature.id]);
 }
 
-export const OPT_IN_FEATURES: readonly FeatureId[] = ['autocomplete'];
+export const OPT_IN_FEATURES: readonly FeatureId[] = ['autocomplete', 'markdown'];
 
 function enabledByDefault(feature: FeatureId): boolean {
   return !OPT_IN_FEATURES.includes(feature);

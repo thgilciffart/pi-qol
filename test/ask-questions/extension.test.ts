@@ -164,6 +164,131 @@ describe("ask_user execution", () => {
 	});
 });
 
+describe("ask_user validation", () => {
+	it("rejects impossible min/max before opening any UI", async () => {
+		const { tool } = loadExtension();
+		let dialogs = 0;
+		const ctx = {
+			mode: "rpc",
+			hasUI: true,
+			ui: {
+				select: async () => {
+					dialogs += 1;
+					return undefined;
+				},
+				input: async () => undefined,
+				notify: () => {},
+			},
+		};
+		const result = await tool.execute(
+			"call-invalid",
+			{
+				questions: [
+					{
+						id: "pick",
+						label: "Pick",
+						question: "Choose two",
+						multiple: true,
+						min: 2,
+						allowOther: false,
+						options: [{ label: "Alpha" }],
+					},
+				],
+			},
+			undefined,
+			undefined,
+			ctx,
+		);
+		assert.equal(result.isError, true);
+		assert.match(
+			result.content[0].text,
+			/^Pick: min 2 exceeds 1 available answer \(1 option; allowOther off\); lower min, add options, or enable allowOther\.$/,
+		);
+		assert.equal(dialogs, 0, "validation must fail before the UI opens");
+	});
+
+	it("rejects min greater than max before opening the terminal UI", async () => {
+		const { tool } = loadExtension();
+		let customCalls = 0;
+		const ctx = {
+			mode: "tui",
+			hasUI: true,
+			sessionManager: { getSessionId: () => "session-1" },
+			ui: {
+				custom: () => {
+					customCalls += 1;
+					return Promise.resolve({ cancelled: true, answers: [] });
+				},
+			},
+		};
+		const result = await tool.execute(
+			"call-invalid-tui",
+			{
+				mode: "urgent",
+				questions: [
+					{
+						question: "Choose",
+						multiple: true,
+						min: 3,
+						max: 2,
+						options: [{ label: "Alpha" }, { label: "Beta" }, { label: "Gamma" }],
+					},
+				],
+			},
+			undefined,
+			undefined,
+			ctx,
+		);
+		assert.equal(result.isError, true);
+		assert.match(result.content[0].text, /^Q1: min 3 is greater than max 2; lower min or raise max\.$/);
+		assert.equal(customCalls, 0);
+	});
+
+	it("accepts min within capacity because the typed answer counts", async () => {
+		const { tool } = loadExtension();
+		const selections: Array<string | ((choices: string[]) => string)> = [
+			(choices) => choices[0] ?? "",
+			"Type something… (type an answer)",
+			"Done",
+		];
+		const ctx = {
+			mode: "rpc",
+			hasUI: true,
+			ui: {
+				select: async (_title: string, choices: string[]) => {
+					const next = selections.shift();
+					return typeof next === "function" ? next(choices) : next;
+				},
+				input: async () => "extra",
+				notify: () => {},
+			},
+		};
+		const result = await tool.execute(
+			"call-capacity",
+			{
+				questions: [
+					{
+						label: "Pick",
+						question: "Choose two",
+						multiple: true,
+						min: 2,
+						options: [{ label: "Alpha" }],
+					},
+				],
+			},
+			undefined,
+			undefined,
+			ctx,
+		);
+		assert.equal(result.isError, undefined);
+		assert.equal(result.details.cancelled, false);
+		assert.deepEqual(result.details.answers[0].entries, [
+			{ value: "Alpha", label: "Alpha", custom: false },
+			{ value: "extra", label: "extra", custom: true },
+		]);
+	});
+});
+
 describe("ask_user modes", () => {
 	function tuiContext(sessionId?: string): { ctx: ExtensionToolContext; resolve: () => void; setSessionId: (next: string) => void } {
 		let resolveCustom: ((result: AskResult) => void) | undefined;

@@ -1,6 +1,6 @@
 # Bundle settings reference
 
-`/qol` turns the bundled features on and off. All features except [autocomplete](../README.md#autocomplete) start on.
+`/qol` turns the bundled features on and off. All features except [autocomplete](../README.md#autocomplete) and Rich Markdown start on.
 
 ## Feature IDs
 
@@ -8,7 +8,7 @@
 | --- | --- |
 | Threads | `threads`, `auto-name`, `navigator`, `trim`, `ephemeral` |
 | Agent | `goal`, `tasks`, `continue`, `thinking`, `ask-questions`, `autocomplete` |
-| Display | `preview`, `status-line`, `code-blocks`, `metrics`, `working-timer`, `latex` |
+| Display | `preview`, `status-line`, `code-blocks`, `metrics`, `working-timer`, `latex`, `markdown` |
 | Tools | `export`, `plugins` |
 
 A disabled feature loses its commands, tools, and shortcuts at the next reload. Its saved settings stay on disk. `/qol` itself cannot be disabled.
@@ -23,7 +23,7 @@ A disabled feature loses its commands, tools, and shortcuts at the next reload. 
 | `/qol off <feature>` | Turns a feature off. `disable` also works. |
 | `/qol on domain:<tab>` | Turns on every feature in a tab. |
 | `/qol off domain:<tab>` | Turns off every feature in a tab. |
-| `/qol reset` | Restores the defaults, including autocomplete off. |
+| `/qol reset` | Restores the defaults, including autocomplete and Rich Markdown off. |
 
 `threads` is the Thread pickers feature. `domain:threads` is the whole Threads tab.
 

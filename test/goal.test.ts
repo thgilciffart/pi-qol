@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import goals, { GOAL_ENTRY, type Goal } from '../src/goal.ts';
+import { BLOCKED_RULE, goalInstructions } from '../src/goal/prompts.ts';
 
 function harness(manager = SessionManager.inMemory()) {
   const commands = new Map<string, any>();
@@ -400,6 +401,19 @@ describe('/goal', () => {
     expect(context.messages[0].content).not.toContain('Original');
     await h.run('clear');
     expect((await h.emit('context', { messages: [] })).messages[0].content).toContain('no active goal');
+  });
+
+  test('goal instructions preserve objective and safety rules', () => {
+    const active = goalInstructions({ id: '1', objective: 'Ship it', status: 'active', tokenBudget: 100,
+      tokensUsed: 0, timeUsedMs: 0, turns: 0 });
+    expect(active).toContain('user-provided task data');
+    expect(active).toContain('Token budget: 100');
+    expect(active).toContain(BLOCKED_RULE);
+    expect(active).toContain('must not pause it');
+    expect(active).toContain('report the consumed tokens');
+    const paused = goalInstructions({ id: '1', objective: 'Ship it', status: 'paused', tokensUsed: 0, timeUsedMs: 0, turns: 0 });
+    expect(paused).toContain('Do not resume without user direction');
+    expect(paused).toContain('without the word "resume"');
   });
 
   test('goal context stays stable as usage grows and leaves the latest tool result last', async () => {

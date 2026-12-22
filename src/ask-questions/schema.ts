@@ -1,23 +1,22 @@
-// Most fields are optional. normalizeQuestions in questions.ts applies the defaults.
 import { Type, type Static } from "typebox";
 
 export const QuestionOptionSchema = Type.Object({
 	value: Type.Optional(
 		Type.String({
-			description: "Value returned when this option is chosen. Defaults to the label.",
+			description: "Returned value; defaults to label.",
 		}),
 	),
 	label: Type.String({
-		description: "Short label for the option.",
+		description: "Option label.",
 	}),
 	description: Type.Optional(
 		Type.String({
-			description: "Explanation shown under the label.",
+			description: "Text under the label.",
 		}),
 	),
 	selected: Type.Optional(
 		Type.Boolean({
-			description: "Preselect this option (default: false).",
+			description: "Preselect (default false).",
 		}),
 	),
 });
@@ -25,65 +24,62 @@ export const QuestionOptionSchema = Type.Object({
 export const QuestionSchema = Type.Object({
 	id: Type.Optional(
 		Type.String({
-			description: 'Id used in the result, such as "scope". Defaults to q1, q2, and so on.',
+			description: 'Result id, such as "scope" (default q1, q2, …).',
 		}),
 	),
 	label: Type.Optional(
 		Type.String({
-			description: 'Short tab label, such as "Scope". Defaults to Q1, Q2, and so on.',
+			description: 'Tab label, such as "Scope" (default Q1, Q2, …).',
 		}),
 	),
 	question: Type.String({
-		description: "The question text shown to the user.",
+		description: "Question text.",
 	}),
 	header: Type.Optional(
 		Type.String({
-			description: "Context shown under the question.",
+			description: "Context under the question.",
 		}),
 	),
 	options: Type.Optional(
 		Type.Array(QuestionOptionSchema, {
-			description:
-				"Choices to offer. Omit for a free-text question.",
+			description: "Choices; omit for free text.",
 		}),
 	),
 	multiple: Type.Optional(
 		Type.Boolean({
-			description: "Allow more than one option (default: false).",
+			description: "Allow multiple choices (default false).",
 		}),
 	),
 	allowOther: Type.Optional(
 		Type.Boolean({
-			description:
-				'Offer a "Type something…" entry for one typed answer next to the options (default: true).',
+			description: "Offer one typed answer next to options (default true).",
 		}),
 	),
 	required: Type.Optional(
 		Type.Boolean({
-			description:
-				"Require an answer before submit (default: true).",
+			description: "Require an answer (default true).",
 		}),
 	),
 	min: Type.Optional(
 		Type.Integer({
 			minimum: 1,
-			description: "Minimum selections for a multi-select question.",
+			description: "Min selections for multiple; typed answer counts as one.",
 		}),
 	),
 	max: Type.Optional(
 		Type.Integer({
 			minimum: 1,
-			description: "Maximum selections for a multi-select question.",
+			description: "Max selections for multiple; typed answer counts as one.",
 		}),
 	),
 	placeholder: Type.Optional(
 		Type.String({
-			description: "Placeholder for the empty text editor.",
+			description: "Text editor placeholder.",
 		}),
 	),
 	otherLabel: Type.Optional(
 		Type.String({
-			description: 'Label for the typed-answer entry (default: "Type something…").',
+			description: 'Typed-answer label (default "Type something…").',
 		}),
 	),
 });
@@ -91,62 +87,59 @@ export const QuestionSchema = Type.Object({
 export const AskUserParamsSchema = Type.Object({
 	title: Type.Optional(
 		Type.String({
-			description: "Title shown above the questionnaire.",
+			description: "Questionnaire title.",
 		}),
 	),
 	submitLabel: Type.Optional(
 		Type.String({
-			description: 'Label of the submit entry (default: "Submit").',
+			description: 'Submit label (default "Submit").',
 		}),
 	),
 	questions: Type.Array(QuestionSchema, {
 		minItems: 1,
 		maxItems: 12,
-		description:
-			"Questions to ask, in order. Each one gets its own tab.",
+		description: "Questions in order; one tab each (1-12).",
 	}),
 	mode: Type.Optional(
 		Type.Union([Type.Literal("urgent"), Type.Literal("background")], {
 			description:
-				'"urgent" waits until the user answers or cancels. "background" (default) returns at once, and the answers arrive as steering at the next model or tool boundary. Background works only in the terminal UI. Other modes wait. Overrides noWait. Only one background questionnaire can be open at a time.',
+				'"urgent" waits for answers. "background" (default) returns at once and steers answers at the next model or tool boundary. Background requires the terminal UI, else waits; one at a time. Overrides noWait.',
 		}),
 	),
 	noWait: Type.Optional(
 		Type.Boolean({
-			description:
-				"Old alias. true means background, false means urgent. Prefer mode, which wins.",
+			description: "Legacy alias: true=background, false=urgent. mode wins.",
 		}),
 	),
 });
 
 export const AskUserOutputSchema = Type.Object({
 	cancelled: Type.Boolean({
-		description: "True when the user cancelled the questionnaire before submitting.",
+		description: "True if the user cancelled.",
 	}),
 	pending: Type.Optional(
 		Type.Boolean({
-			description:
-				"True while a background questionnaire is open. Answers arrive as a steering message.",
+			description: "True while background is open; answers arrive by steering.",
 		}),
 	),
 	answers: Type.Array(
 		Type.Object({
-			id: Type.String({ description: "Question id from the request." }),
-			question: Type.String({ description: "The question text." }),
+			id: Type.String({ description: "Question id." }),
+			question: Type.String({ description: "Question text." }),
 			skipped: Type.Boolean({
-				description: "True when an optional question was left unanswered.",
+				description: "True if an optional question was left unanswered.",
 			}),
 			answers: Type.Array(
 				Type.Object({
-					value: Type.String({ description: "Machine-readable answer value." }),
-					label: Type.String({ description: "Human-readable answer label." }),
+					value: Type.String({ description: "Machine-readable value." }),
+					label: Type.String({ description: "Display label." }),
 					custom: Type.Boolean({
-						description: "True when the user typed this answer instead of choosing an option.",
+						description: "True if the user typed the answer.",
 					}),
 				}),
 			),
 		}),
-		{ description: "Answers in the same order as the requested questions." },
+		{ description: "Answers in question order." },
 	),
 });
 

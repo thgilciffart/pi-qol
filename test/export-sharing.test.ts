@@ -55,6 +55,26 @@ test('redaction transforms embedded data, including prompts, metadata, and neste
   assert.deepEqual(readSessionData(writeSessionData(html, result.data)), result.data);
 });
 
+test('redaction removes prefixed credential assignments in text and structured fields', () => {
+  const secrets = ['text-openai-secret', 'text-my-secret', 'text-password-value', 'structured-openai-secret', 'structured-my-secret', 'structured-token-secret', 'nested-api-key-secret'];
+  const data: SessionData = {
+    entries: [
+      { type: 'message', id: 'u', parentId: null, message: { role: 'user', content: 'OPENAI_API_KEY=text-openai-secret MY_SECRET=text-my-secret MY_PASSWORD: text-password-value' } },
+      { type: 'message', id: 'a', parentId: 'u', message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }] } },
+    ],
+    OPENAI_API_KEY: 'structured-openai-secret',
+    MY_SECRET: 'structured-my-secret',
+    nested: { MY_ACCESS_TOKEN: 'structured-token-secret', 'openai_api_key': 'nested-api-key-secret' },
+  };
+  const result = redactSession(data);
+  const text = JSON.stringify(result.data);
+  for (const value of secrets) assert.ok(!text.includes(value), value);
+  assert.equal(result.data.OPENAI_API_KEY, '[REDACTED CREDENTIAL]');
+  assert.equal(result.data.MY_SECRET, '[REDACTED CREDENTIAL]');
+  assert.deepEqual(result.data.nested, { MY_ACCESS_TOKEN: '[REDACTED CREDENTIAL]', openai_api_key: '[REDACTED CREDENTIAL]' });
+  assert.ok(result.findings.length >= 5);
+});
+
 test('option parsing supports sharing, custom redactions, paths, and errors', () => {
   assert.deepEqual(parseOptions('--share --redact-text "Acme Corp" "reports/My session.html"'), { filename: 'reports/My session.html', conversation: true, redact: true, literals: ['Acme Corp'] });
   assert.equal(parseOptions('report with spaces.html').filename, 'report with spaces.html');

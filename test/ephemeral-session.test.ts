@@ -170,4 +170,29 @@ describe("saveSessionToDisk", () => {
 			cleanup();
 		}
 	});
+
+	test.skipIf(disabled)("restores the ephemeral session when Pi rejects the saved file", async () => {
+		const { dir, cleanup } = makeTempDir();
+		const sessionDir = join(dir, "sessions");
+		const manager = SessionManager!.create(dir, sessionDir);
+		const persisted = spyOn(manager, "isPersisted").mockReturnValue(false);
+		try {
+			expect(makeSessionInMemory(manager)).toBe(true);
+			manager.appendMessage({ role: "user", content: [{ type: "text", text: "temporary" }], timestamp: Date.now() });
+			await expect(saveSessionToDisk(manager)).rejects.toThrow(/did not accept/);
+			persisted.mockRestore();
+			expect(manager.isPersisted()).toBe(false);
+			expect(manager.getSessionFile()).toBeUndefined();
+			expect(manager.getSessionDir()).toBe("");
+			expect(readdirSync(sessionDir)).toHaveLength(0);
+
+			const path = await saveSessionToDisk(manager);
+			expect(manager.isPersisted()).toBe(true);
+			expect(manager.getSessionFile()).toBe(path);
+			expect(path.startsWith(`${sessionDir}/`)).toBe(true);
+		} finally {
+			persisted.mockRestore();
+			cleanup();
+		}
+	});
 });

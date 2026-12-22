@@ -153,7 +153,7 @@ export async function handleSideCommand(raw: string, host: CommandHost): Promise
       const mode: MainSendMode = modeMatch && modeMatch[1]!.toLowerCase() === 'steer' ? 'steer' : 'queue';
       const request = modeMatch ? (modeMatch[2] ?? '').trim() : args;
       const title = session.sessionManager.getSessionName() ?? 'Side chat';
-      const id = session.sessionManager.getSessionName() ?? session.sessionManager.getSessionId();
+      const id = session.sessionManager.getSessionId();
       const payload = formatHandoffMessage(title, id, request || undefined);
       const result = host.sendToMain(payload, mode);
       host.notify(result.message, !result.ok);

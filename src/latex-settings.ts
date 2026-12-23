@@ -8,6 +8,7 @@ const sizes = [75, 100, 125, 150] as const;
 const inlineModes = ['typeset', 'compact', 'unicode'] as const;
 const inlineHeights = ['auto', 1, 2, 3] as const;
 const schema = Type.Object({
+  images: Type.Optional(Type.Boolean()),
   size: Type.Enum(sizes),
   background: Type.Boolean(),
   inline: Type.Optional(Type.Enum(inlineModes)),
@@ -15,15 +16,17 @@ const schema = Type.Object({
 });
 type StoredLatexSettings = Static<typeof schema>;
 export type LatexSettings = {
+  images: boolean;
   size: (typeof sizes)[number];
   background: boolean;
   inline: (typeof inlineModes)[number];
   inlineHeight: (typeof inlineHeights)[number];
 };
-export const defaults: LatexSettings = { size: 100, background: false, inline: 'typeset', inlineHeight: 'auto' };
+export const defaults: LatexSettings = { images: false, size: 100, background: false, inline: 'typeset', inlineHeight: 'auto' };
 
 function normalize(data: StoredLatexSettings): LatexSettings {
   return {
+    images: data.images ?? defaults.images,
     size: data.size,
     background: data.background,
     inline: data.inline ?? defaults.inline,
@@ -61,13 +64,20 @@ export async function editLatex({ path, ctx }: { path: string; ctx: ExtensionCom
     }
     const draft = { ...(initial ?? defaults) };
     while (true) {
+      const renderer = draft.images ? 'Rendering  Images' : 'Rendering  Unicode text';
       const size = `Size  ${draft.size}%`;
       const background = `Background  ${draft.background ? 'Theme' : 'Transparent'}`;
       const inline = `Inline math  ${inlineModeLabel(draft.inline)}`;
       const inlineHeight = `Inline height  ${inlineHeightLabel(draft.inlineHeight)}`;
-      const options = [size, background, inline, ...(draft.inline === 'typeset' ? [inlineHeight] : []), 'Save'];
+      const options = [renderer];
+      if (draft.images) {
+        options.push(size, background, inline);
+        if (draft.inline === 'typeset') options.push(inlineHeight);
+      }
+      options.push('Save');
       const choice = await ctx.ui.select('LaTeX', options);
-      if (choice === size) {
+      if (choice === renderer) draft.images = !draft.images;
+      else if (choice === size) {
         const selected = await ctx.ui.select('Equation size', sizes.map(value => `${value}%`));
         draft.size = sizes.find(value => `${value}%` === selected) ?? draft.size;
       } else if (choice === background) draft.background = !draft.background;
@@ -77,7 +87,7 @@ export async function editLatex({ path, ctx }: { path: string; ctx: ExtensionCom
       } else if (choice === inlineHeight) {
         const selected = await ctx.ui.select('Inline height', inlineHeights.map(inlineHeightLabel));
         draft.inlineHeight = inlineHeights.find(value => inlineHeightLabel(value) === selected) ?? draft.inlineHeight;
-      } else if (choice === 'Save' && (!initial || draft.size !== initial.size || draft.background !== initial.background ||
+      } else if (choice === 'Save' && (!initial || draft.images !== initial.images || draft.size !== initial.size || draft.background !== initial.background ||
         draft.inline !== initial.inline || draft.inlineHeight !== initial.inlineHeight)) {
         if (!initial) await backupInvalidSettings(path);
         await writeJsonAtomic(path, draft);

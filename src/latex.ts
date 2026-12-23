@@ -79,7 +79,7 @@ function blankLine(owner: object, width: number): string {
 export function installLatex({ theme, redraw, settings = defaults, onError }: {
   theme: () => MathTheme;
   redraw: () => void;
-  settings?: LatexSettings;
+  settings?: Omit<LatexSettings, 'images'>;
   onError?: (error: Error) => void;
 }) {
   const displayCache = new Map<string, Formula | null>();
@@ -367,11 +367,12 @@ export default function latex(pi: ExtensionAPI): void {
     if (!ctx.hasUI || ctx.mode !== 'tui') return;
     restoreInline ??= installInlineMath(Markdown.prototype);
     if (!getCapabilities().images) return;
-    const settings = SettingsManager.create(ctx.cwd, getAgentDir(), { projectTrusted: ctx.isProjectTrusted() });
-    if (!settings.getShowImages()) return;
     let display = defaults;
     try { display = loadLatexSettings(path); }
     catch (error) { ctx.ui.notify(`LaTeX uses defaults. ${errorMessage(error)} Open /latex to reset.`, 'warning'); }
+    if (!display.images) return;
+    const settings = SettingsManager.create(ctx.cwd, getAgentDir(), { projectTrusted: ctx.isProjectTrusted() });
+    if (!settings.getShowImages()) return;
     ctx.ui.setWidget('pi-qol-latex', tui => {
       dispose ??= installLatex({
         settings: display, theme: () => ctx.ui.theme, redraw: () => tui.requestRender(),

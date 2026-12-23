@@ -1,10 +1,11 @@
-import { getAgentDir, SettingsManager, type ExtensionAPI } from '@earendil-works/pi-coding-agent';
-import { Markdown, colorToHex, getCapabilities, wrapTextWithAnsi, type MarkdownTheme } from '@earendil-works/pi-tui';
-import { createHeadingImages } from './heading-images.ts';
+import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import { Markdown, wrapTextWithAnsi, type MarkdownTheme } from '@earendil-works/pi-tui';
 import { decodeHTMLStrict } from 'entities';
+import { detectHeadingSize, headingRows } from './heading-size.ts';
 import { installInlineTransform, setBlockRenderer, type InlineToken } from './markdown.ts';
 
 let users = 0;
+let scaled = false;
 let restore: (() => void) | undefined;
 export function richMarkdownEnabled() { return users > 0; }
 
@@ -74,20 +75,16 @@ function installTables(target: unknown) {
   return () => { target.renderTable = original; };
 }
 
-export function installRichMarkdown(headingColor?: () => string) {
+export function installRichMarkdown() {
   if (!users) {
-    const images = headingColor && getCapabilities().images ? createHeadingImages() : undefined;
     setBlockRenderer(Markdown, 'heading', function (token, width, _next, style) {
-      if (token.type !== 'heading' || !Array.isArray(token.tokens) ||
-          typeof this.getStylePrefix !== 'function' || typeof this.renderInlineTokens !== 'function') return;
-      if (images && headingColor && !style && token.tokens.every(part => part.type === 'text')) {
-        const padding = Reflect.get(this, 'paddingX');
-        const text = format(token.tokens).map(part => part.text).join('');
-        const lines = images({ token, width, depth: token.depth, text, color: headingColor(),
-          padding: typeof padding === 'number' ? padding : 0 });
-        if (lines) return lines;
+      if (token.type !== 'heading' || !Array.isArray(token.tokens)) return;
+      if (scaled && !style && token.depth <= 3 && token.tokens.length === 1 && token.tokens[0].type === 'text') {
+        const rows = headingRows(token.depth, decodeHTMLStrict(token.text), width, this.theme);
+        if (rows) return rows;
       }
-      if (token.depth < 3) return;
+      if (token.depth < 3 ||
+          typeof this.getStylePrefix !== 'function' || typeof this.renderInlineTokens !== 'function') return;
       const theme = this.theme;
       const applyText = (text: string) => {
         switch (token.depth) {
@@ -121,13 +118,21 @@ export function installRichMarkdown(headingColor?: () => string) {
 
 export default function richMarkdown(pi: ExtensionAPI) {
   let dispose: (() => void) | undefined;
+  let stopSizing: (() => void) | undefined;
   pi.on('session_start', (_event, ctx) => {
     if (!ctx.hasUI || ctx.mode !== 'tui' || dispose) return;
-    const images = getCapabilities().images && SettingsManager.create(ctx.cwd, getAgentDir(),
-      { projectTrusted: ctx.isProjectTrusted() }).getShowImages();
-    dispose = installRichMarkdown(images ? () => colorToHex(ctx.ui.theme.colors.mdHeading) : undefined);
+    dispose = installRichMarkdown();
+    if (process.env.TMUX || process.env.STY || process.env.PI_QOL_HEADING_SIZE === '0') return;
+    ctx.ui.setWidget('pi-qol-heading-size', tui => {
+      stopSizing ??= detectHeadingSize(tui, () => { scaled = true; });
+      queueMicrotask(() => ctx.ui.setWidget('pi-qol-heading-size', undefined));
+      return { render: () => [], invalidate() {} };
+    });
   });
   pi.on('session_shutdown', () => {
+    stopSizing?.();
+    stopSizing = undefined;
+    scaled = false;
     dispose?.();
     dispose = undefined;
   });

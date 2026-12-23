@@ -51,7 +51,7 @@ describe('shell highlighting', () => {
 describe('code block rendering', () => {
   test('frames code with a labelled rule and no raw fences', () => {
     const lines = renderCodeBlock('let x = 1;', 'ts', 20, { theme }).map(stripTerminalSequences);
-    expect(lines).toEqual(['─  TypeScript ─────', '  1  {ts}let x = 1;', '────────────────────']);
+    expect(lines).toEqual(['─ TS TypeScript ────', '  1  {ts}let x = 1;', '────────────────────']);
     expect(lines.join('\n')).not.toContain('```');
   });
 
@@ -265,12 +265,24 @@ test('a code block is highlighted once, however often it is re-wrapped to a new 
 describe('code language headers', () => {
   const background = cardBackground('\x1b[48;2;30;30;30m');
   test('normalizes names without changing the highlighting or copy input', () => {
-    for (const [fence, title] of [['py', ' Python'], ['python', ' Python'], ['JS', ' JavaScript'],
-      ['ts', ' TypeScript'], ['cpp', ' C++'], ['csharp', ' C#'], ['MyDSL', 'MyDSL']]) {
+    for (const [fence, title] of [['py', ' Python'], ['python', ' Python'], ['JS', 'JS JavaScript'],
+      ['ts', 'TS TypeScript'], ['cpp', ' C++'], ['csharp', ' C#'], ['MyDSL', 'MyDSL']]) {
       const [header, , code] = renderCodeBlock('sample', fence + ' title=example', 40, { theme, background, copyUrl: copyUrlFor });
       expect(strip(header)).toContain(title);
       expect(strip(code)).toContain('{' + fence + '}sample');
       expect(copyTarget(getOsc8LinkAtColumn(header, 35) ?? '')?.code).toBe('sample');
+    }
+  });
+
+  test('uses full-size text badges, restores the header background and adapts contrast', () => {
+    for (const [label, badge, colour, lightColour] of [['js', 'JS', 220, 94], ['ts', 'TS', 75, 25]]) {
+      for (const light of [false, true]) {
+        const bg = cardBackground(light ? '\x1b[48;2;230;230;230m' : '\x1b[48;2;40;40;40m');
+        const [header] = renderCodeBlock('x', label, 40, { theme, background: bg, copyUrl: copyUrlFor });
+        expect(header).toContain(`\x1b[22;1m\x1b[48;5;${colour};38;5;16m${badge}\x1b[49m${bg.header}\x1b[38;5;${light ? lightColour : colour}m`);
+        expect(visibleWidth(header)).toBe(40);
+        expect(copyTarget(getOsc8LinkAtColumn(header, 35) ?? '')?.code).toBe('x');
+      }
     }
   });
 

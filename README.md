@@ -13,7 +13,7 @@ Extra commands and shortcuts for [Pi](https://pi.dev).
 - [`/plugins`](#toggle-plugins) turns installed Pi extensions on and off.
 - The editor shows `Working for 12s (esc to interrupt)` while Pi runs. Disable it with `/qol off working-timer`.
 - [Response statistics](docs/reference.md#response-statistics) under each reply.
-- [LaTeX](#latex) typesets display and inline math in terminals that support images.
+- [LaTeX](#latex) shows inline and display math as selectable Unicode text.
 - [Code block cards](#code-blocks) with line numbers and a Copy button.
 - [`/statusline`](#customise-the-status-line) sets the footer layout and colours.
 - [`/continue`](#continue-interrupted-work) resumes an interrupted reply.
@@ -177,15 +177,13 @@ $$
 $$
 ```
 
-Pi shows text first. Once the equation is complete, MathJax and resvg render it locally as an image. No TeX installation is required. With code block cards enabled in fullscreen Pi, **Copy** copies the LaTeX inside the delimiters.
+Inline math such as `$x^2$` and `\(\alpha + \beta\)` appears as x² and α + β. Display equations also use selectable terminal text. Unsupported formulas keep their LaTeX source.
 
-Use `/latex` or press Ctrl+E on LaTeX in `/qol` to set display size (75%, 100%, 125%, or 150%), display background (transparent or theme), inline math (Typeset, Compact, or Unicode), and inline height (Auto, 1, 2, or 3 rows). The defaults are 100%, transparent, Typeset, and Auto. Compact constrains inline equations to one row.
-
-Inline math such as `$x^2$`, `\(\alpha + \beta\)`, fractions, and limits is typeset with MathJax on Kitty graphics terminals. Fractions and limits use display size for readability. Auto height adds room for them only when needed; fixed heights reserve 1 to 3 rows. Surrounding prose remains text, and equations wrap as whole units. Unicode keeps the styled text renderer. Unsupported formulas, narrow panes, and other terminals fall back to text. Enable images in Pi and run `/reload` if needed. Use `/qol off latex` to disable typesetting.
+For typeset equations, enable images in Pi, open `/latex`, switch **Rendering** to **Images**, and save. MathJax and resvg render completed equations locally on compatible terminals. Inline images require Kitty graphics support. In image mode you can adjust display size and background, choose Typeset, Compact, or Unicode inline math, and set the inline height. Compact uses one row. Auto height gives fractions and limits extra room. In fullscreen image mode, **Copy** copies the display equation’s LaTeX source without delimiters.
 
 ## Code blocks
 
-Code cards show a language icon, a normalized name such as Python or JavaScript, and line numbers. Icons use Nerd Fonts. Set `PI_QOL_CODE_ICONS=0` to hide them. Shell and Typst have dedicated highlighting. In Pi fullscreen mode, each card has a Copy button. Copied text leaves out line numbers.
+Code cards show a language icon, a normalized name such as Python or JavaScript, and line numbers. JavaScript and TypeScript use coloured text badges. Other icons use Nerd Fonts. Set `PI_QOL_CODE_ICONS=0` to hide badges and icons. Shell and Typst have dedicated highlighting. In Pi fullscreen mode, each card has a Copy button. Copied text leaves out line numbers.
 
 ## Customise the status line
 
@@ -289,7 +287,7 @@ In fullscreen mode, a `‹` chevron sits in the top-right corner to expand or co
 
 Side chats run a separate agent starting from a fork of your conversation at the current branch point, with a multiline Pi editor, `/` slash commands (`/send [queue|steer] [request]`, `/model`, `/thinking`, `/compact`, `/name`, `/copy`, `/steer`, `/archive`, `/help`, `/skill:*`, prompt templates), `@file` autocomplete, `!cmd` / `!!cmd` bash commands, `Shift+Tab` / `Alt+,` / `Alt+.` thinking switching, `Ctrl+P` model cycling, and a full status line. They have `read_main_thread` to check newer messages in the live parent thread and `send_to_main_thread` (only when you explicitly ask) to hand off back to main. In the main chat, type `@side:` to autocomplete and mention any open or saved side chat, and the main agent can inspect it via `read_side_chat`. Saved side chats live next to the parent session under `sidechats/<session>/` (archived ones move to `archived/`); empty ones are discarded on close.
 
-Run `/qol on markdown` or enable **Rich Markdown** under **Display** to open Markdown files rendered by default. Press `p` to switch views. In chat and previews, headings hide the leading hashes. With Pi images enabled on a compatible terminal, short plain ASCII headings (H1–H5) use progressively smaller inline graphics. These headings cannot be selected as text. H6, formatted headings, and headings that do not fit use styled text. Rich Markdown shows narrow tables as labeled rows, decodes HTML entities, and formats simple inline tags such as `<kbd>` and `<br>`. Images appear as labeled links, with the destination printed when hyperlinks are unavailable. Pi does not fetch the images.
+Run `/qol on markdown` or enable **Rich Markdown** under **Display** to open Markdown files rendered by default. Press `p` to switch views. In chat and previews, all six heading levels use selectable text without leading hashes. On Kitty 0.40 or newer, short plain ASCII headings use native text sizing at 200%, 150%, and 125% for H1–H3. Formatted or wide headings, other terminals, and sessions inside tmux or screen use normal-sized text with theme colours, bold, underline, and italics. Set `PI_QOL_HEADING_SIZE=0` to disable scaling. Rich Markdown shows narrow tables as labeled rows, decodes HTML entities, and formats simple inline tags such as `<kbd>` and `<br>`. Images appear as labeled links, with the destination printed when hyperlinks are unavailable. Pi does not fetch the images.
 
 pi-qol remembers the sidebar width and whether Markdown opens rendered, in `~/.pi/agent/pi-qol/sidebar.json`. A link to a line always opens the source.
 

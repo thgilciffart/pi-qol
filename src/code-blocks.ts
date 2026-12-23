@@ -23,6 +23,7 @@ interface MarkdownThemeLike {
 
 export interface CodeBlockStyle {
   theme: MarkdownThemeLike;
+  light?: boolean;
   color?: Colorize;
   background?: CodeBlockBackground;
   copyUrl?: (code: string) => string;
@@ -31,6 +32,7 @@ export interface CodeBlockStyle {
 export interface CodeBlockBackground {
   header: string;
   body: string;
+  light?: boolean;
 }
 
 const SHELL_LANGUAGES = new Set([
@@ -285,7 +287,7 @@ function renderCard(code: string, label: string, width: number, style: CodeBlock
   const button = style.copyUrl ? copyButton(style.copyUrl(code), color) : undefined;
   const available = button ? innerWidth - visibleWidth(button) - 1 : -1;
   const showButton = button && visibleWidth(label) <= available;
-  const title = codeLabel(label, showButton ? available : innerWidth);
+  const title = codeLabel(label, showButton ? available : innerWidth, background.light ?? style.light);
   if (label || showButton) {
     const name = color && title ? color('muted', title) : title;
     const right = showButton ? button : '';
@@ -332,7 +334,7 @@ function renderRuled(code: string, label: string, width: number, style: CodeBloc
   const margin = theme.codeBlockIndent ?? '  ';
   const indent = width > visibleWidth(margin) ? margin : '';
   const ruleWidth = Math.max(1, Math.min(width, MAX_RULE_WIDTH));
-  const title = codeLabel(label, ruleWidth - 4);
+  const title = codeLabel(label, ruleWidth - 4, style.light);
   const labelText = title ? `─ ${title} ` : '';
   const top = theme.codeBlockBorder(labelText + '─'.repeat(Math.max(1, ruleWidth - visibleWidth(labelText)))) + SKIP_MARK;
   const bottom = theme.codeBlockBorder('─'.repeat(ruleWidth)) + SKIP_MARK;
@@ -347,7 +349,7 @@ export function cardBackground(bodyAnsi: string): CodeBlockBackground {
   const [r, g, b] = rgb.slice(1, 4).map(Number) as [number, number, number];
   const dark = 0.2126 * r + 0.7152 * g + 0.0722 * b < 128;
   const shift = (value: number) => Math.max(0, Math.min(255, Math.round(dark ? value + 14 : value - 14)));
-  return { body: bodyAnsi, header: `\x1b[48;2;${shift(r)};${shift(g)};${shift(b)}m` };
+  return { body: bodyAnsi, light: !dark, header: `\x1b[48;2;${shift(r)};${shift(g)};${shift(b)}m` };
 }
 
 export function installCodeBlocks(MarkdownClass: unknown, getStyle: () => Omit<CodeBlockStyle, 'theme'>): boolean {
@@ -501,6 +503,7 @@ const TuiAltScreen = (PiTui as Record<string, unknown>).TuiAltScreen;
 const CARD_BACKGROUND = 'toolPendingBg';
 
 interface ThemeLike {
+  readonly appearance?: string;
   fg: (color: never, text: string) => string;
   bold: (text: string) => string;
   italic: (text: string) => string;
@@ -526,13 +529,14 @@ export default function codeBlocks(pi: ExtensionAPI): void {
     const { color } = colors;
     let bodyAnsi: string | undefined;
     try { bodyAnsi = theme.getBgAnsi?.(CARD_BACKGROUND as never); } catch { bodyAnsi = undefined; }
-    if (!bodyAnsi) return { color };
+    const light = theme.appearance === 'light';
+    if (!bodyAnsi) return { color, light };
     // Outside fullscreen Pi, the terminal would try to open the link.
     const copyUrl = isFullscreenActive() ? copyUrlFor : undefined;
     if (cached?.theme !== theme || cached.bodyAnsi !== bodyAnsi) {
       cached = { theme, bodyAnsi, background: cardBackground(bodyAnsi) };
     }
-    return { color, background: cached.background, copyUrl };
+    return { color, light, background: cached.background, copyUrl };
   };
   installCodeBlocks(Markdown, getStyle);
   installCodeSelection(TuiAltScreen);

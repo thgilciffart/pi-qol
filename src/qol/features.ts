@@ -33,7 +33,7 @@ export const FEATURES = [
   { id: 'code-blocks', domain: 'display', label: 'Code blocks', provides: 'Framed code with line numbers' },
   { id: 'metrics', domain: 'display', label: 'Response metrics', provides: '/metrics', settingsCommand: 'metrics' },
   { id: 'working-timer', domain: 'display', label: 'Working timer', provides: 'Elapsed time and interrupt key in the editor border' },
-  { id: 'latex', domain: 'display', label: 'LaTeX', provides: 'Typeset display and inline equations in image-capable terminals', settingsCommand: 'latex' },
+  { id: 'latex', domain: 'display', label: 'LaTeX', provides: 'Unicode equations with optional image typesetting', settingsCommand: 'latex' },
   { id: 'markdown', domain: 'display', label: 'Rich Markdown', provides: 'Rendered files, image links, inline formatting and compact tables' },
   { id: 'export', domain: 'tools', label: 'HTML export', provides: '/better-export' },
   { id: 'plugins', domain: 'tools', label: 'Plugin manager', provides: '/plugins', settingsCommand: 'plugins' },

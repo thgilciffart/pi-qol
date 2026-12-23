@@ -449,7 +449,7 @@ describe('/qol settings editor through the command', () => {
       const path = join(dir, 'latex.json');
       await writeFile(path, '{broken');
       const session = mockCtx(dir, { idle: false });
-      const choices = [undefined, 'Size  100%', '150%', 'Background  Transparent', 'Save'];
+      const choices = [undefined, 'Rendering  Unicode text', 'Size  100%', '150%', 'Background  Transparent', 'Save'];
       session.ctx.ui.select = async (_title: string, options: string[]) => {
         const choice = choices.shift();
         if (choice) expect(options).toContain(choice);
@@ -459,7 +459,7 @@ describe('/qol settings editor through the command', () => {
       expect(await readdir(dir)).toEqual(['latex.json']);
       expect(await readFile(path, 'utf8')).toBe('{broken');
       await editLatex({ path, ctx: session.ctx });
-      expect(loadLatexSettings(path)).toEqual({ size: 150, background: true, inline: 'typeset', inlineHeight: 'auto' });
+      expect(loadLatexSettings(path)).toEqual({ images: true, size: 150, background: true, inline: 'typeset', inlineHeight: 'auto' });
       const backup = (await readdir(dir)).find(name => name.startsWith('latex.json.invalid-'));
       if (!backup) throw new Error('Missing settings backup');
       expect(await readFile(join(dir, backup), 'utf8')).toBe('{broken');
@@ -473,16 +473,16 @@ describe('/qol settings editor through the command', () => {
     try {
       const path = join(dir, 'latex.json');
       await writeFile(path, JSON.stringify({ size: 125, background: true }));
-      expect(loadLatexSettings(path)).toEqual({ size: 125, background: true, inline: 'typeset', inlineHeight: 'auto' });
+      expect(loadLatexSettings(path)).toEqual({ images: false, size: 125, background: true, inline: 'typeset', inlineHeight: 'auto' });
       const session = mockCtx(dir);
-      const choices = ['Inline height  Auto', '2 rows', 'Inline math  Typeset', 'Compact', 'Save'];
+      const choices = ['Rendering  Unicode text', 'Inline height  Auto', '2 rows', 'Inline math  Typeset', 'Compact', 'Save'];
       session.ctx.ui.select = async (_title: string, options: string[]) => {
         const choice = choices.shift();
         if (choice) expect(options).toContain(choice);
         return choice;
       };
       await editLatex({ path, ctx: session.ctx });
-      expect(loadLatexSettings(path)).toEqual({ size: 125, background: true, inline: 'compact', inlineHeight: 2 });
+      expect(loadLatexSettings(path)).toEqual({ images: true, size: 125, background: true, inline: 'compact', inlineHeight: 2 });
     } finally { await rm(dir, { recursive: true, force: true }); }
   });
 

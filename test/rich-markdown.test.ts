@@ -93,28 +93,21 @@ test('assistant chat shows six distinct heading levels without Markdown prefixes
   expect(chat()).toEqual(before);
 });
 
-test('image headings scale down by level and fall back for interactive, wide or unsupported text', () => {
-  setCapabilities({ ...caps, images: 'kitty' });
-  cleanup.push(installRichMarkdown(() => '#edb84a'));
-  const columns = [1, 2, 3, 4, 5].map(depth => {
-    const doc = new Markdown('#'.repeat(depth) + ' Heading', 1, 0, getMarkdownTheme());
-    const rows = doc.render(60);
-    expect(rows).toHaveLength(2);
-    expect(rows[0]).toStartWith(' \x1b_G');
-    expect(rows[0]).toContain('r=2,');
-    expect(rows[0]).toContain('iVBORw0KGgo');
-    expect(doc.render(8).join('')).not.toContain('\x1b_G');
-    expect(doc.render(60)[0]).toEqual(rows[0]);
-    return Number(/,c=(\d+)/.exec(rows[0])?.[1]);
-  });
-  for (let index = 1; index < columns.length; index++) expect(columns[index]).toBeLessThan(columns[index - 1]);
-  expect(render('###### Heading')).toBe('Heading');
-  expect(render('# [Heading](https://example.com)')).toContain('Heading');
-  expect(render('## 日本語')).toBe('日本語');
-  setCapabilities({ ...caps, images: 'iterm2' });
-  expect(new Markdown('## Heading', 0, 0, getMarkdownTheme()).render(60).join('')).toContain('\x1b]1337;File=');
-  setCapabilities({ ...caps, images: null });
-  expect(render('# Heading')).toBe('Heading');
+test('headings stay selectable and wrap as text on graphics terminals', () => {
+  enable();
+  for (const images of ['kitty', 'iterm2'] as const) {
+    setCapabilities({ ...caps, images });
+    for (let depth = 1; depth <= 6; depth++) {
+      const doc = new Markdown('#'.repeat(depth) + ' Heading', 1, 0, getMarkdownTheme());
+      const rows = doc.render(60);
+      expect(rows).toHaveLength(1);
+      expect(stripTerminalSequences(rows[0]).trim()).toBe('Heading');
+      expect(rows[0]).not.toMatch(/\x1b(?:_G|\]1337;File=)/);
+      expect(doc.render(6).map(row => stripTerminalSequences(row).trim()).join('')).toBe('Heading');
+    }
+    expect(render('## 日本語')).toBe('日本語');
+    expect(render('# [Heading](https://example.com)')).toContain('Heading');
+  }
 });
 
 test('inline controls cannot clear the terminal and keyboard keys decode entities', () => {

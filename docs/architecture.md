@@ -11,6 +11,7 @@
 | Tasks | [`src/tasks/index.ts`](../src/tasks/index.ts) | `schema.ts` TypeBox schemas, `model.ts` task state and transitions, `activity.ts` zero-cost live summaries and token formatting, `commands.ts` parsing and formatting, `prompts.ts` agent text and context reminder, `ui.ts` live header, grouped/flat widget, and tool renderers. | `/tasks`, Alt+T, `task_create`, `task_update`, `task_get`, `task_list` |
 | Automatic names | [`src/auto-name.ts`](../src/auto-name.ts) | [`model-picker.ts`](../src/model-picker.ts) wraps Pi's model picker. | `/auto-name` |
 | Autocomplete | [`src/autocomplete.ts`](../src/autocomplete.ts) | Shares the editor with goals and the model picker with automatic naming. | `/autocomplete` |
+| Prefer modern tools | [`src/modern-tools.ts`](../src/modern-tools.ts) | [`shell-grep.ts`](../src/shell-grep.ts) checks Bash commands with `@aliou/sh`. | None |
 | Plugins | [`src/plugins/index.ts`](../src/plugins/index.ts) | `draft.ts` holds unsaved edits. `native-picker.ts` wraps Pi's resource picker. `compact-list.ts` draws the list. | `/plugins` |
 | Thread picker | [`src/threads.ts`](../src/threads.ts) | [`thread-picker.ts`](../src/thread-picker.ts) is the list. [`thread-transcript.ts`](../src/thread-transcript.ts) is the read-only viewer with search. [`threads/search.ts`](../src/threads/search.ts) picks searchable fields. | `/open`, `/delete`, `/delete-threads` |
 | Search | [`src/navigator.ts`](../src/navigator.ts) | Shows the current branch in the viewer from `thread-transcript.ts`. | `/find`, Ctrl+F |

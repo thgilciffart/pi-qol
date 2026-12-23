@@ -9,7 +9,7 @@
 | Threads | `threads`, `auto-name`, `navigator`, `trim`, `ephemeral` |
 | Agent | `goal`, `tasks`, `continue`, `thinking`, `ask-questions`, `autocomplete` |
 | Display | `preview`, `status-line`, `code-blocks`, `metrics`, `working-timer`, `latex`, `markdown` |
-| Tools | `export`, `plugins` |
+| Tools | `export`, `plugins`, [`modern-tools`](../README.md#prefer-modern-tools) |
 
 A disabled feature loses its commands, tools, and shortcuts at the next reload. Its saved settings stay on disk. `/qol` itself cannot be disabled.
 

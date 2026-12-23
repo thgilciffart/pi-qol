@@ -10,6 +10,7 @@ Extra commands and shortcuts for [Pi](https://pi.dev).
 - [Automatic thread names](#name-threads) for new chats.
 - [`/goal`](#work-toward-a-goal) keeps the agent working toward an outcome.
 - [`/tasks`](#track-tasks) shows a Claude Code–style task list above the editor.
+- [Prefer modern tools](#prefer-modern-tools) guides search and blocks shell `grep`.
 - [`/plugins`](#toggle-plugins) turns installed Pi extensions on and off.
 - The editor shows `Working for 12s (esc to interrupt)` while Pi runs. Disable it with `/qol off working-timer`.
 - [Response statistics](docs/reference.md#response-statistics) under each reply.
@@ -154,6 +155,12 @@ For multi-step work, the agent keeps a task list with `task_create`, `task_updat
 - When every task is completed, the list clears at the end of the turn. Otherwise it persists across turns and session reloads.
 
 See the [task reference](docs/tasks.md).
+
+## Prefer modern tools
+
+Pi favours its active `grep`, `find` and `ls` tools. In Bash, the agent gets guidance to use `rg` for text, `jq` for JSON and `ast-grep` for structural searches. To enable all three built-ins, set `"defaultTools": ["+grep", "+find", "+ls"]` in `~/.pi/agent/settings.json`. pi-qol leaves tool selection to Pi.
+
+The feature blocks the entire Bash tool call when it detects a local `grep`, `egrep`, `fgrep` or `zgrep` command. It allows `git grep`, remote SSH commands and mentions of grep in data. Commands assembled at runtime can escape detection. Run `/qol off modern-tools` to disable both the prompt and the check.
 
 ## Toggle plugins
 

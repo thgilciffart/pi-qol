@@ -35,6 +35,7 @@
   },
   "packageManager": "bun@1.4.5",
   "dependencies": {
+    "@aliou/sh": "0.4.1",
     "@mathjax/src": "4.1.3",
     "@resvg/resvg-js": "2.6.2",
     "entities": "8.1.0",

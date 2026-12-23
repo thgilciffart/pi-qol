@@ -19,6 +19,7 @@ import thinking from './src/thinking.ts';
 import askQuestions from './src/ask-questions/index.ts';
 import statusLine from './src/status-line/index.ts';
 import plugins from './src/plugins/index.ts';
+import modernTools from './src/modern-tools.ts';
 import codeBlocks from './src/code-blocks.ts';
 import qolCommand from './src/qol/index.ts';
 import { isFeatureEnabled, loadQolConfigSync } from './src/qol/config.ts';
@@ -45,6 +46,7 @@ const MODULES: Record<FeatureId, (pi: ExtensionAPI) => void> = {
   'ask-questions': askQuestions,
   'status-line': statusLine,
   plugins,
+  'modern-tools': modernTools,
   'code-blocks': codeBlocks,
 };
 

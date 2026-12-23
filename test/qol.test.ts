@@ -249,13 +249,14 @@ describe('selective registration at extension load', () => {
     const dir = await mkdtemp(join(tmpdir(), 'pi-qol-load-'));
     try {
       const configPath = join(dir, 'qol.json');
-      await saveQolConfig(configPath, { version: 1, features: { threads: false, goal: false, tasks: false, 'ask-questions': false, ephemeral: false, continue: false, thinking: false, metrics: false, navigator: false, trim: false, preview: false } });
+      await saveQolConfig(configPath, { version: 1, features: { threads: false, goal: false, tasks: false, 'ask-questions': false, ephemeral: false, continue: false, thinking: false, metrics: false, navigator: false, trim: false, preview: false, 'modern-tools': false } });
       const host = mockPi();
       qol(host.pi, { configPath });
       expect([...host.commands.keys()].sort()).toEqual(['auto-name', 'better-export', 'latex', 'plugins', 'qol', 'statusline']);
       expect(host.tools.size).toBe(0);
       expect(host.shortcuts.size).toBe(0);
       const events = [...host.events.keys()];
+      expect(events).not.toContain('tool_call');
       expect(events).toContain('session_start'); // qol's own load-error reporter
     } finally { await rm(dir, { recursive: true, force: true }); }
   });

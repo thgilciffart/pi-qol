@@ -37,7 +37,7 @@ export const FEATURES = [
   { id: 'markdown', domain: 'display', label: 'Rich Markdown', provides: 'Rendered files, image links, inline formatting and compact tables' },
   { id: 'export', domain: 'tools', label: 'HTML export', provides: '/better-export' },
   { id: 'plugins', domain: 'tools', label: 'Plugin manager', provides: '/plugins', settingsCommand: 'plugins' },
-  { id: 'modern-tools', domain: 'tools', label: 'Prefer modern tools', provides: 'Search tools, jq and ast-grep · blocks shell grep' },
+  { id: 'modern-tools', domain: 'tools', label: 'Prefer modern tools', provides: 'Search tools, jq and ast-grep · rewrites simple grep commands' },
 ] as const satisfies readonly QolFeature[];
 
 export type FeatureId = typeof FEATURES[number]['id'];

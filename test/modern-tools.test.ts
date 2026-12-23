@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import modernTools from '../src/modern-tools.ts';
-import { hasShellGrep } from '../src/shell-grep.ts';
+import { checkShellGrep, hasShellGrep } from '../src/shell-grep.ts';
 
 test.each([
   "A=1 '/usr/bin/grep' x", 'g"re"p x', 'echo x | egrep x', 'true && fgrep x',
@@ -11,7 +11,7 @@ test.each([
   'xargs -0 -n 1 grep foo', 'find . -exec grep -n x {} \\;',
   "find . -execdir sh -c 'grep x \"$1\"' _ {} +", "bash -lc 'echo ok; grep x'",
   "eval 'cat file | grep x'", "printf x | /usr/bin/grep x",
-])('blocks %s', command => expect(hasShellGrep(command)).toBe(true));
+])('detects %s', command => expect(hasShellGrep(command)).toBe(true));
 
 test.each([
   'git grep foo', 'sudo git grep foo', 'rg grep', "rg 'x | grep y'", 'pgrep foo',
@@ -45,8 +45,38 @@ test('bash-only sessions get usable suggestions and only bash calls are blocked'
   events.before_agent_start({ systemPromptOptions: { selectedTools: ['bash'], hiddenTools: [], sections } });
   expect(sections.tool_preferences).toMatch(/jq .*ast-grep.*rg /);
   expect(sections.tool_preferences).not.toContain('built-in');
-  const input = { command: 'grep x' };
+  const input = { command: 'grep -r x .' };
   expect(events.tool_call({ toolName: 'grep', input })).toBeUndefined();
-  expect(events.tool_call({ toolName: 'bash', input })).toEqual({ block: true, reason: 'Shell grep is blocked. Use rg in bash.' });
+  expect(events.tool_call({ toolName: 'bash', input })).toEqual({ block: true, reason: 'Cannot safely convert this grep command. Use rg in bash.' });
   expect(events.tool_call({ toolName: 'bash', input: { command: 'rg x' } })).toBeUndefined();
+});
+
+test('rewrites the release pipeline in place without changing the other stages', () => {
+  const command = `cd /tmp && curl -sL https://api.github.com/repos/ventoy/ventoy/releases/latest | grep -E '"(tag_name|browser_download_url)"' | head -40`;
+  const input = { command, timeout: 10 };
+  const events = handlers(['bash', 'grep']);
+  expect(events.tool_call({ toolName: 'bash', input })).toBeUndefined();
+  expect(input).toEqual({
+    command: `cd /tmp && curl -sL https://api.github.com/repos/ventoy/ventoy/releases/latest | rg --no-config '"(tag_name|browser_download_url)"' - | head -40`,
+    timeout: 10,
+  });
+});
+
+test.each([
+  ['grep -in code-blocks index.ts', 'rg --no-config --max-depth 0 -in code-blocks index.ts'],
+  ["grep -F 'a+b' < file", "rg --no-config -F 'a+b' - < file"],
+  ['egrep -iv "abc|def"', 'rg --no-config -iv "abc|def" -'],
+  ['fgrep abc', 'rg --no-config -F abc -'],
+  ["echo 'é grep' | grep -Ei 'a|b' | grep -v c", "echo 'é grep' | rg --no-config -i 'a|b' - | rg --no-config -v c -"],
+  ['git grep foo && rg grep', 'git grep foo && rg grep'],
+])('transforms %s', (command, expected) => expect(checkShellGrep(command)).toBe(expected));
+
+test.each([
+  'grep x | zgrep y', 'grep -r foo src', "grep 'a+b'", "grep -E '(a)\\1'",
+  'grep "$pattern"', 'grep x *.ts', 'grep x .', 'grep x -r', 'grep x && sudo grep y',
+  'find . -exec grep foo {} +', 'bash -c "grep x"', 'echo $(grep abc)', 'grep x | grep -P foo',
+])('rejects the entire call for %s', command => {
+  const input = { command };
+  expect(handlers(['bash', 'grep']).tool_call({ toolName: 'bash', input }).block).toBe(true);
+  expect(input.command).toBe(command);
 });

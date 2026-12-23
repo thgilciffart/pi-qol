@@ -1,3 +1,4 @@
+import { nativeSizingEnabled, wideIcon } from './heading-size.ts';
 import { truncateToWidth, visibleWidth } from '@earendil-works/pi-tui';
 
 const languages = new Map<string, { icon: string; name: string; dark: number; light: number }>();
@@ -7,6 +8,10 @@ const accents = new Map<string, [number, number]>([
   ['', [203, 124]], ['', [147, 61]], ['', [209, 124]], ['', [183, 91]], ['', [215, 130]],
   ['', [209, 124]], ['', [75, 25]], ['', [212, 125]], ['', [78, 29]], ['', [209, 124]],
   ['', [221, 94]], ['', [210, 124]], ['', [212, 125]], ['', [209, 124]], ['', [75, 25]],
+  ['', [75, 25]], ['', [111, 25]], ['', [75, 25]], ['', [81, 24]], ['', [111, 25]],
+  ['', [81, 24]], ['', [183, 91]], ['', [75, 25]], ['', [203, 124]], ['', [215, 130]],
+  ['', [221, 94]], ['', [152, 24]], ['', [110, 25]], ['', [80, 30]], ['', [117, 25]],
+  ['', [80, 30]], ['󰊄', [81, 24]], ['', [212, 125]], ['', [152, 24]],
   ['', [114, 28]], ['', [114, 28]], ['', [114, 28]], ['', [81, 24]], ['', [114, 28]],
 ]);
 for (const [icon, name, ...aliases] of [
@@ -42,7 +47,11 @@ export function codeLabel(label: string, width: number, light = false) {
   const title = name.length <= width ? name : truncateToWidth(label, width);
   const ink = `\x1b[38;5;${accent}m`;
   let prefix = ink;
-  if (process.env.PI_QOL_CODE_ICONS !== '0' && visibleWidth(icon) + 1 + name.length <= width) {
+  const showIcon = process.env.PI_QOL_CODE_ICONS !== '0';
+  if (showIcon && nativeSizingEnabled() && name.length + 3 <= width) {
+    const logo = icon === 'JS' ? '' : icon === 'TS' ? '' : icon;
+    prefix = ink + wideIcon(logo) + ' ';
+  } else if (showIcon && visibleWidth(icon) + 1 + name.length <= width) {
     prefix = icon === 'JS' || icon === 'TS'
       ? `\x1b[48;5;${dark};38;5;16m${icon}\x1b[49m${ink} `
       : ink + icon + ' ';

@@ -1,11 +1,10 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { Markdown, wrapTextWithAnsi, type MarkdownTheme } from '@earendil-works/pi-tui';
 import { decodeHTMLStrict } from 'entities';
-import { detectHeadingSize, headingRows } from './heading-size.ts';
+import { detectHeadingSize, headingRows, nativeSizingEnabled } from './heading-size.ts';
 import { installInlineTransform, setBlockRenderer, type InlineToken } from './markdown.ts';
 
 let users = 0;
-let scaled = false;
 let restore: (() => void) | undefined;
 export function richMarkdownEnabled() { return users > 0; }
 
@@ -79,7 +78,7 @@ export function installRichMarkdown() {
   if (!users) {
     setBlockRenderer(Markdown, 'heading', function (token, width, _next, style) {
       if (token.type !== 'heading' || !Array.isArray(token.tokens)) return;
-      if (scaled && !style && token.depth <= 3 && token.tokens.length === 1 && token.tokens[0].type === 'text') {
+      if (nativeSizingEnabled() && !style && token.depth <= 3 && token.tokens.length === 1 && token.tokens[0].type === 'text') {
         const rows = headingRows(token.depth, decodeHTMLStrict(token.text), width, this.theme);
         if (rows) return rows;
       }
@@ -124,7 +123,7 @@ export default function richMarkdown(pi: ExtensionAPI) {
     dispose = installRichMarkdown();
     if (process.env.TMUX || process.env.STY || process.env.PI_QOL_HEADING_SIZE === '0') return;
     ctx.ui.setWidget('pi-qol-heading-size', tui => {
-      stopSizing ??= detectHeadingSize(tui, () => { scaled = true; });
+      stopSizing ??= detectHeadingSize(tui);
       queueMicrotask(() => ctx.ui.setWidget('pi-qol-heading-size', undefined));
       return { render: () => [], invalidate() {} };
     });
@@ -132,7 +131,6 @@ export default function richMarkdown(pi: ExtensionAPI) {
   pi.on('session_shutdown', () => {
     stopSizing?.();
     stopSizing = undefined;
-    scaled = false;
     dispose?.();
     dispose = undefined;
   });

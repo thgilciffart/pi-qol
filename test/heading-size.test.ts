@@ -1,23 +1,34 @@
 import { expect, test } from 'bun:test';
 import { getMarkdownTheme, initTheme } from '@earendil-works/pi-coding-agent';
 import { stripTerminalSequences, visibleWidth, type TUI } from '@earendil-works/pi-tui';
-import { detectHeadingSize, headingRows, sizeHeadings } from '../src/heading-size.ts';
+import { codeLabel } from '../src/code-languages.ts';
+import { detectHeadingSize, headingRows, nativeSizingEnabled, sizeHeadings } from '../src/heading-size.ts';
 
 initTheme('dark', false);
 const theme = getMarkdownTheme();
 
 test('paired headings preserve Pi text layout and scale after the second row clears', () => {
-  for (const [index, scale] of ['s=2', 's=2:n=3:d=4', 's=2:n=5:d=8'].entries()) {
-    const rows = headingRows(index + 1, 'Hello world', 22, theme);
+  for (const [depth, text, columns] of [
+    [1, 'Hello world', 22], [2, 'Code blocks', 18], [3, 'Python', 8],
+    [3, 'JavaScript', 14], [3, 'TypeScript', 14], [2, 'Getting started with Pi', 36],
+  ] as const) {
+    expect(headingRows(depth, text, columns - 1, theme)).toBeUndefined();
+    const rows = headingRows(depth, text, columns, theme);
     if (!rows) throw new Error('Missing heading');
-    expect(rows.map(visibleWidth)).toEqual([22, 22]);
-    expect(rows.map(stripTerminalSequences).join('').trim()).toBe('Hello world');
+    expect(rows.map(visibleWidth)).toEqual([columns, columns]);
+    expect(rows.map(stripTerminalSequences).join('').trim()).toBe(text);
     for (const separator of ['\r\n\x1b[2K', '\x1b[5;1H\x1b[2K']) {
       const output = sizeHeadings(rows.join(separator));
-      expect(output).toContain('\x1b[A\x1b]66;' + scale + ';Hello world\x07\x1b[B');
+      const runs = [...output.matchAll(/\x1b\]66;([^;]+);([^\x07]+)\x07/g)];
+      expect(runs.map(run => run[2]).join('')).toBe(text);
+      if (depth > 1) {
+        const widths = runs.map(run => Number(/:v=2:w=(\d+)/.exec(run[1])?.[1]));
+        expect(widths.every(width => width > 0 && width <= 7)).toBe(true);
+        expect(widths.reduce((a, b) => a + b, 0) * 2).toBe(columns);
+      }
       expect(output).not.toContain('pi-qol-heading');
     }
-    expect(sizeHeadings(rows[0])).toContain('Hello world');
+    expect(sizeHeadings(rows[0])).toContain(text);
     expect(sizeHeadings(rows[1])).not.toContain('\x1b[A');
     expect(sizeHeadings(rows.join('\r\n\r\n'))).not.toContain('\x1b[A');
   }
@@ -37,7 +48,6 @@ test('only a supported Kitty version enables sizing and shutdown restores termin
     const write = (data: string) => { writes.push(data); };
     const terminal = { write };
     const listeners = new Set<Parameters<TUI['addInputListener']>[0]>();
-    let enabled = false;
     const dispose = detectHeadingSize({
       terminal,
       addInputListener(listener) {
@@ -46,7 +56,7 @@ test('only a supported Kitty version enables sizing and shutdown restores termin
       },
       invalidate() {},
       requestRender() {},
-    }, () => { enabled = true; });
+    });
     try {
       expect(writes).toEqual(['\x1b[>0q']);
       for (const listener of listeners) {
@@ -54,8 +64,19 @@ test('only a supported Kitty version enables sizing and shutdown restores termin
         expect(listener('\x1bP>|' + name + '\x1b\\')).toEqual({ consume: true });
       }
       expect(listeners.size).toBe(0);
-      expect(enabled).toBe(supported);
+      expect(nativeSizingEnabled()).toBe(supported);
       expect(terminal.write !== write).toBe(supported);
+      if (supported) {
+        for (const label of ['go', 'c', 'js', 'ts', 'py', 'rs', 'typ', 'proto', 'pgsql']) {
+          const title = codeLabel(label, 40);
+          terminal.write(title);
+          const output = writes.at(-1) ?? '';
+          expect(output).toMatch(/\x1b\]66;w=2;.\x07 /u);
+          expect(output).not.toContain('pi-qol-icon');
+          expect(output).not.toMatch(/[\r\n]/);
+          expect(visibleWidth(title)).toBe(visibleWidth(output) + 2);
+        }
+      }
     } finally { dispose(); }
     expect(terminal.write).toBe(write);
   }

@@ -183,7 +183,7 @@ For typeset equations, enable images in Pi, open `/latex`, switch **Rendering** 
 
 ## Code blocks
 
-Code cards show a language icon, a normalized name such as Python or JavaScript, and line numbers. JavaScript and TypeScript use coloured text badges. Other icons use Nerd Fonts. Set `PI_QOL_CODE_ICONS=0` to hide badges and icons. Shell and Typst have dedicated highlighting. In Pi fullscreen mode, each card has a Copy button. Copied text leaves out line numbers.
+Code cards show a language icon, a normalized name such as Python or JavaScript, and line numbers. With Rich Markdown on Kitty 0.40+, coloured Nerd Font logos occupy two columns in a single-row header. Narrow cards and other terminals use compact icons, with text badges for JavaScript and TypeScript. Set `PI_QOL_CODE_ICONS=0` to hide badges and icons. Shell and Typst have dedicated highlighting. In Pi fullscreen mode, each card has a Copy button. Copied text leaves out line numbers.
 
 ## Customise the status line
 

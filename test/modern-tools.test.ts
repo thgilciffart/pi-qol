@@ -43,7 +43,7 @@ test('bash-only sessions get usable suggestions and only bash calls are blocked'
   const events = handlers(['bash']);
   const sections: Record<string, string> = {};
   events.before_agent_start({ systemPromptOptions: { selectedTools: ['bash'], hiddenTools: [], sections } });
-  expect(sections.tool_preferences).toMatch(/jq .*ast-grep.*rg /);
+  expect(sections.tool_preferences).toMatch(/jq .*ast-grep.*rg .*fd /);
   expect(sections.tool_preferences).not.toContain('built-in');
   const input = { command: 'grep -r x .' };
   expect(events.tool_call({ toolName: 'grep', input })).toBeUndefined();

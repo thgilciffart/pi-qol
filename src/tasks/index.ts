@@ -42,7 +42,7 @@ import {
   TASK_GET_SNIPPET,
   TASK_LIST_DESCRIPTION,
   TASK_LIST_SNIPPET,
-  TASK_PROMPT_GUIDELINES,
+  TASK_TRACKING_PROMPT,
   TASK_UPDATE_DESCRIPTION,
   TASK_UPDATE_SNIPPET,
   tasksContext,
@@ -77,6 +77,7 @@ function taskResult(text: string, details: TaskToolDetails): AgentToolResult<Tas
 
 export default function tasks(pi: ExtensionAPI): void {
   let state: TaskState = clearTasks();
+  let canTrack = false;
   let visible = true;
   let widgetShown = false;
   let widgetTui: TUI | undefined;
@@ -297,7 +298,6 @@ export default function tasks(pi: ExtensionAPI): void {
     label: 'Create task',
     description: TASK_CREATE_DESCRIPTION,
     promptSnippet: TASK_CREATE_SNIPPET,
-    promptGuidelines: [...TASK_PROMPT_GUIDELINES],
     parameters: TaskCreateParamsSchema,
     executionMode: 'sequential',
     annotations: {
@@ -330,7 +330,6 @@ export default function tasks(pi: ExtensionAPI): void {
     label: 'Update task',
     description: TASK_UPDATE_DESCRIPTION,
     promptSnippet: TASK_UPDATE_SNIPPET,
-    promptGuidelines: [...TASK_PROMPT_GUIDELINES],
     parameters: TaskUpdateParamsSchema,
     executionMode: 'sequential',
     annotations: {
@@ -378,7 +377,6 @@ export default function tasks(pi: ExtensionAPI): void {
     label: 'Get task',
     description: TASK_GET_DESCRIPTION,
     promptSnippet: TASK_GET_SNIPPET,
-    promptGuidelines: [...TASK_PROMPT_GUIDELINES],
     parameters: TaskGetParamsSchema,
     executionMode: 'sequential',
     annotations: {
@@ -405,7 +403,6 @@ export default function tasks(pi: ExtensionAPI): void {
     label: 'List tasks',
     description: TASK_LIST_DESCRIPTION,
     promptSnippet: TASK_LIST_SNIPPET,
-    promptGuidelines: [...TASK_PROMPT_GUIDELINES],
     parameters: TaskListParamsSchema,
     executionMode: 'sequential',
     annotations: {
@@ -420,6 +417,11 @@ export default function tasks(pi: ExtensionAPI): void {
     renderResult: (result, _options, theme) => renderTaskToolResult(result, theme),
   });
 
+  pi.on('before_agent_start', ({ systemPromptOptions: options }) => {
+    const active = (name: string) => options.selectedTools.includes(name) && !options.hiddenTools.includes(name);
+    canTrack = active('task_create') && active('task_update');
+  });
+
   pi.on('session_start', (_event, ctx) => restore(ctx));
   pi.on('session_tree', (_event, ctx) => restore(ctx));
   pi.on('session_shutdown', (_event, ctx) => {
@@ -432,7 +434,13 @@ export default function tasks(pi: ExtensionAPI): void {
   });
 
   pi.on('context', (event): ContextEventResult | undefined => {
-    if (state.tasks.length === 0) return undefined;
+    // Put the policy beside a fresh request, never after a tool result or in persisted history.
+    if (state.tasks.length === 0) {
+      if (!canTrack || event.messages.at(-1)?.role !== 'user') return undefined;
+      return { messages: [...event.messages, {
+        role: 'custom', customType: TASKS_ENTRY, display: false, timestamp: 0, content: TASK_TRACKING_PROMPT,
+      }] };
+    }
     const messages = event.messages.filter(
       message => message.role !== 'custom' || message.customType !== TASKS_ENTRY,
     );

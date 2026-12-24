@@ -33,7 +33,7 @@ import {
   parseTasksCommand,
   tasksCompletions,
 } from '../src/tasks/commands.ts';
-import { TASK_PROMPT_GUIDELINES, tasksContext } from '../src/tasks/prompts.ts';
+import { TASK_TRACKING_PROMPT, tasksContext } from '../src/tasks/prompts.ts';
 import { TaskToolDetailsSchema } from '../src/tasks/schema.ts';
 import {
   MAX_VISIBLE_TASKS,
@@ -371,10 +371,11 @@ describe('/tasks command parsing and formatting', () => {
 
   test('context reminder and guidelines preserve core task rules', () => {
     expect(tasksContext(buildTasks([{ subject: 'A' }]))).toContain('in_progress before starting');
-    const guidelines = TASK_PROMPT_GUIDELINES.join('\n');
-    expect(guidelines).toContain('3 or more steps');
-    expect(guidelines).toContain('never start a task blocked');
-    expect(guidelines).toContain('clears automatically');
+    expect(TASK_TRACKING_PROMPT).toContain('fewer than 3');
+    expect(TASK_TRACKING_PROMPT).toContain('task list');
+    const reminder = tasksContext(buildTasks([{ subject: 'A' }]));
+    expect(reminder).toContain('Never start a blocked task');
+    expect(reminder).toContain('clears automatically');
   });
 });
 
@@ -792,6 +793,26 @@ describe('tasks extension', () => {
     expect(h.commands.has('tasks')).toBe(true);
     expect(h.shortcuts.has('alt+t')).toBe(true);
     expect(h.commands.get('tasks').getArgumentCompletions('sh')).toEqual([{ value: 'show', label: 'show' }]);
+  });
+
+  test('adds a transient task prompt only after a fresh request with both tracking tools', async () => {
+    const h = extensionHarness();
+    const user = { role: 'user', content: 'Audit this' };
+    const messages = [user];
+    const options = { customPrompt: 'custom', selectedTools: [...h.tools.keys()], hiddenTools: [] };
+    await h.emit('before_agent_start', { systemPromptOptions: options });
+    const result = await h.emit('context', { messages });
+    expect(result.messages).toEqual([user, expect.objectContaining({
+      role: 'custom', display: false, content: TASK_TRACKING_PROMPT,
+    })]);
+    expect(messages).toEqual([user]);
+    expect(await h.emit('context', result)).toBeUndefined();
+    expect(await h.emit('context', { messages: [user, { role: 'toolResult' }] })).toBeUndefined();
+
+    for (const overrides of [{ selectedTools: ['task_create'] }, { hiddenTools: ['task_create'] }]) {
+      await h.emit('before_agent_start', { systemPromptOptions: { ...options, ...overrides } });
+      expect(await h.emit('context', { messages })).toBeUndefined();
+    }
   });
 
   test('tool calls mutate state, persist entries, and update the widget without touching the status line', async () => {

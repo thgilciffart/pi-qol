@@ -8,7 +8,7 @@ export default function modernTools(pi: ExtensionAPI): void {
     const lines = [];
     if (builtins.length) lines.push(`Prefer Pi's built-in tools: ${builtins.join(', ')}.`);
     if (active.includes('bash')) {
-      lines.push('Use jq to extract JSON fields and ast-grep (never sg) for structural code search. In bash use rg for text search. Simple grep commands are rewritten to rg. Unsupported grep commands are blocked.');
+      lines.push('Use jq to extract JSON fields and ast-grep (never sg) for structural code search. In bash use rg for text search and fd to find files by name. Simple grep commands are rewritten to rg. Unsupported grep commands are blocked.');
       lines.push("Protect ast-grep metavariables from shell expansion, e.g. ast-grep run -l ts -p '$OBJ.$METHOD($ARG)' src.");
     }
     if (lines.length) options.sections.tool_preferences = [options.sections.tool_preferences, ...lines].filter(Boolean).join('\n');

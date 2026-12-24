@@ -139,7 +139,7 @@ A reopened session restores its goal as paused. See the [goal reference](docs/go
 
 ## Track tasks
 
-For multi-step work, the agent keeps a task list with `task_create`, `task_update`, `task_get`, and `task_list`. While Pi runs, a live spinner header with elapsed time and output tokens sits above the task tree:
+For work with three or more steps or when you ask for a task list, Pi gets guidance even with a custom system prompt. The agent tracks work with `task_create`, `task_update`, `task_get`, and `task_list`. While Pi runs, a live spinner header with elapsed time and output tokens sits above the task tree:
 
 ```text
 ⠋ Choosing a date, time, and location… (10s · ↓ 1.0k tokens · Alt+T to hide)
@@ -158,7 +158,7 @@ See the [task reference](docs/tasks.md).
 
 ## Prefer modern tools
 
-Pi favours its active `grep`, `find` and `ls` tools. In Bash, the agent gets guidance to use `rg` for text, `jq` for JSON and `ast-grep` for structural searches. To enable all three built-ins, set `"defaultTools": ["+grep", "+find", "+ls"]` in `~/.pi/agent/settings.json`. pi-qol leaves tool selection to Pi.
+Pi favours its active `grep`, `find` and `ls` tools. In Bash, the agent gets guidance to use `rg` for text, `fd` for filenames, `jq` for JSON and `ast-grep` for structural searches. To enable all three built-ins, set `"defaultTools": ["+grep", "+find", "+ls"]` in `~/.pi/agent/settings.json`. pi-qol leaves tool selection to Pi.
 
 With `rg` on your PATH, simple Bash searches using `grep`, `egrep` or `fgrep` run through ripgrep automatically. For example, `grep -Ei 'error|warning'` in a pipeline becomes `rg --no-config -i 'error|warning' -`. Pi displays the original command. The rewrite supports simple patterns, explicit filenames and the flags `-E`, `-F`, `-i`, `-v` and `-n`.
 

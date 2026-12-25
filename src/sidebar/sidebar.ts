@@ -36,6 +36,8 @@ export interface SidebarOptions {
   dragEnd: () => void;
   copy: (text: string) => void;
   openUrl?: (url: string) => void;
+  /** Called when the pointer moves inside this sidebar, so opposite-side peers can clear stale hover. */
+  onHover?: () => void;
   /** Start collapsed with only the top-right chevron visible. */
   initialCollapsed?: boolean;
 }
@@ -240,6 +242,7 @@ export class Sidebar implements Component, Focusable {
     if (this.collapsedState) {
       const onChevron = event.y === 0;
       if (event.type === 'move') {
+        this.options.onHover?.();
         const next: HoverTarget | undefined = onChevron ? 'chevron' : undefined;
         const changed = !sameHover(this.hover, next);
         this.hover = next;
@@ -255,6 +258,7 @@ export class Sidebar implements Component, Focusable {
     const inBody = tabY >= 0 && bodyY >= 0 && !!tab?.body && bodyY < tab.body.viewportHeight;
     switch (event.type) {
       case 'move': {
+        this.options.onHover?.();
         const next = this.hoverAt(event.x, event.y);
         const barChanged = !sameHover(this.hover, next);
         this.hover = next;

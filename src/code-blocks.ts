@@ -510,7 +510,11 @@ interface ThemeLike {
   getBgAnsi?: (color: never) => string;
 }
 
+const ACTIVE_OWNER = Symbol.for('pi-qol.code-blocks.activeOwner');
+
 export default function codeBlocks(pi: ExtensionAPI): void {
+  const owner = Symbol('code-blocks');
+  let installed = false;
   let ui: { theme?: ThemeLike } | undefined;
   let cached: { theme: ThemeLike; bodyAnsi: string; background: CodeBlockBackground } | undefined;
   // One colorizer per theme, so highlighted code stays cached across renders.
@@ -538,19 +542,36 @@ export default function codeBlocks(pi: ExtensionAPI): void {
     }
     return { color, light, background: cached.background, copyUrl };
   };
-  installCodeBlocks(Markdown, getStyle);
-  installCodeSelection(TuiAltScreen);
+  // Install only for live TUI sessions so background/standby extension reloads (e.g. subagents)
+  // never overwrite or uninstall the active terminal's Markdown / selection hooks.
   pi.on('session_start', (_event, ctx) => {
+    if (!ctx.hasUI || ctx.mode !== 'tui') return;
     ui = ctx.ui as typeof ui;
+    installed = true;
+    (globalThis as Record<symbol, unknown>)[ACTIVE_OWNER] = owner;
     installCodeBlocks(Markdown, getStyle);
     installCodeSelection(TuiAltScreen);
+    if (typeof ctx.ui.setWidget === 'function') {
+      ctx.ui.setWidget('pi-qol-code-blocks', tui => {
+        tui.invalidate();
+        tui.requestRender(true);
+        queueMicrotask(() => ctx.ui.setWidget('pi-qol-code-blocks', undefined));
+        return { render: () => [], invalidate() {} };
+      });
+    }
   });
-  // Unwrap on shutdown so disabling the feature and reloading restores Pi's rendering.
+  // Unwrap on shutdown only if this TUI session still owns the installation.
   pi.on('session_shutdown', () => {
+    if (!installed) return;
+    installed = false;
     ui = undefined;
     cached = undefined;
     colors = undefined;
-    uninstallCodeBlocks(Markdown);
-    uninstallCodeSelection(TuiAltScreen);
+    const globals = globalThis as Record<symbol, unknown>;
+    if (globals[ACTIVE_OWNER] === owner) {
+      delete globals[ACTIVE_OWNER];
+      uninstallCodeBlocks(Markdown);
+      uninstallCodeSelection(TuiAltScreen);
+    }
   });
 }

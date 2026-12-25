@@ -40,6 +40,21 @@ export function dimLeftPane(line: string, splitX: number, totalWidth: number): s
   return `${dimLine(left)}${pad}\x1b[0m${right}`;
 }
 
+/** Dim columns [start, end) of a composited screen row, leaving [0, start) and [end, totalWidth) untouched. */
+export function dimSpan(line: string, start: number, end: number, totalWidth: number): string {
+  if (start <= 0) return dimLeftPane(line, end, totalWidth);
+  if (end <= start || !line || line.startsWith('\x1b_G') || line.startsWith('\x1b]1337;')) return line;
+  const clampedStart = Math.min(start, totalWidth);
+  const clampedEnd = Math.min(end, totalWidth);
+  if (clampedEnd <= clampedStart) return line;
+  const before = sliceByColumn(line, 0, clampedStart, true);
+  const middle = sliceByColumn(line, clampedStart, clampedEnd - clampedStart, true);
+  const after = sliceByColumn(line, clampedEnd, Math.max(0, totalWidth - clampedEnd), true);
+  const padBefore = ' '.repeat(Math.max(0, clampedStart - visibleWidth(before)));
+  const padMiddle = ' '.repeat(Math.max(0, (clampedEnd - clampedStart) - visibleWidth(middle)));
+  return `${before}${padBefore}\x1b[0m${dimLine(middle)}${padMiddle}\x1b[0m${after}`;
+}
+
 function paintBgAnsi(start: string, text: string): string {
   const patched = text.replace(SGR, (match, params: string) => {
     if (!params) return `${match}${start}`;

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { getOsc8LinkAtColumn, Markdown, stripTerminalSequences, TuiAltScreen, visibleWidth } from '@earendil-works/pi-tui';
-import { cardBackground, copyTarget, copyUrlFor, highlightShell, isFullscreenActive, installCodeSelection, joinCopiedRows, numberLines, uninstallCodeSelection, installCodeBlocks, renderCodeBlock, uninstallCodeBlocks, type Colorize } from '../src/code-blocks.ts';
+import codeBlocks, { cardBackground, copyTarget, copyUrlFor, highlightShell, isFullscreenActive, installCodeSelection, joinCopiedRows, numberLines, uninstallCodeSelection, installCodeBlocks, renderCodeBlock, uninstallCodeBlocks, type Colorize } from '../src/code-blocks.ts';
 
 // Strips escape sequences, including the copy markers, leaving the visible text.
 const strip = (line: string) => stripTerminalSequences(line);
@@ -295,6 +295,77 @@ describe('code language headers', () => {
           expect(visibleWidth(renderCodeBlock('x', label, width, options)[0])).toBeLessThanOrEqual(width);
         }
       }
+    }
+  });
+});
+
+describe('extension lifecycle isolation', () => {
+  function mockExtension() {
+    const handlers = new Map<string, ((event: unknown, ctx: unknown) => void)[]>();
+    const pi = {
+      on(event: string, handler: (event: unknown, ctx: unknown) => void) {
+        handlers.set(event, [...(handlers.get(event) ?? []), handler]);
+      },
+    };
+    const emit = (event: string, ctx: unknown) => {
+      for (const handler of handlers.get(event) ?? []) handler({ type: event }, ctx);
+    };
+    return { pi: pi as never, emit };
+  }
+
+  test('standby reloads and headless subagent sessions never clobber or uninstall the TUI card renderer', () => {
+    const main = mockExtension();
+    const standby = mockExtension();
+    const headless = mockExtension();
+    const tuiTheme = {
+      appearance: 'dark',
+      fg: (_color: string, text: string) => text,
+      bold: (text: string) => text,
+      italic: (text: string) => text,
+      getBgAnsi: () => '\x1b[48;2;40;40;40m',
+    };
+    let invalidated = 0;
+    const tuiCtx = {
+      hasUI: true,
+      mode: 'tui',
+      ui: {
+        theme: tuiTheme,
+        setWidget: (_id: string, factory?: (tui: { invalidate(): void; requestRender(force?: boolean): void }) => unknown) => {
+          factory?.({ invalidate: () => { invalidated++; }, requestRender: () => {} });
+        },
+      },
+    };
+    const printCtx = { hasUI: false, mode: 'print', ui: {} };
+    const render = () => new Markdown('```py\nimport math\n```', 0, 0, theme as never).render(40);
+
+    try {
+      codeBlocks(main.pi);
+      // Loading alone does not patch Markdown before a TUI session starts.
+      expect(strip(render()[0]!).trimEnd()).toBe('```py');
+
+      main.emit('session_start', tuiCtx);
+      expect(invalidated).toBe(1);
+      const cardHeader = render()[0]!;
+      expect(cardHeader).toContain('\x1b[48;2;54;54;54m');
+      expect(strip(cardHeader)).not.toContain('─');
+
+      // A standby resource loader (never receives session_start) must not overwrite the card renderer.
+      codeBlocks(standby.pi);
+      expect(render()[0]).toBe(cardHeader);
+
+      // A headless subagent running session_start + session_shutdown must not clobber or uninstall it either.
+      codeBlocks(headless.pi);
+      headless.emit('session_start', printCtx);
+      expect(render()[0]).toBe(cardHeader);
+      headless.emit('session_shutdown', printCtx);
+      expect(render()[0]).toBe(cardHeader);
+
+      // Shutting down the owning TUI session restores Pi's native rendering.
+      main.emit('session_shutdown', tuiCtx);
+      expect(strip(render()[0]!).trimEnd()).toBe('```py');
+    } finally {
+      uninstallCodeBlocks(Markdown);
+      uninstallCodeSelection(TuiAltScreen);
     }
   });
 });

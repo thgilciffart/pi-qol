@@ -18,7 +18,7 @@ import { clampWidth, loadSettings, saveSettings, WIDTH_STEP, type SidebarSetting
 import { listSideChats, readSessionFileBranch, resumeSideChat, sideEntries, startSideChat,
   type MainSendMode, type MainSendResult, type MainThreadSnapshot, type SideChatSource } from './side-chat.ts';
 import { COLLAPSED_WIDTH, Sidebar } from './sidebar.ts';
-import { dimLeftPane } from './style.ts';
+import { dimSpan } from './style.ts';
 
 const agent: Partial<typeof PiAgent> = PiAgent;
 
@@ -33,6 +33,28 @@ type Viewport = TUI & {
 };
 
 const LAYOUT_NODE_SYMBOL = Symbol.for('@earendil-works/pi-tui/layout-node');
+export const SIDEBAR_DOCK_SYMBOL = Symbol.for('pi-plugins:sidebar-dock:v1');
+const MIN_CENTER_COLS = 20;
+
+export interface SidebarDockPeer {
+  readonly side: 'left' | 'right';
+  visibleCols(): number;
+  reservedCols(): number;
+  baseWidth?(): number;
+  isFocused(): boolean;
+  isOpen(): boolean;
+  sidebarComponent(): Component | undefined;
+  splitRoot(): Component | undefined;
+  getBase?(): Component | undefined;
+  setBase?(next: Component): void;
+  onPeerChange(): void;
+  clearHover(): boolean;
+}
+
+export interface SidebarDockRegistry {
+  left?: SidebarDockPeer;
+  right?: SidebarDockPeer;
+}
 
 /**
  * Column geometry of the split. `sidebar` is where the sidebar edge is drawn; `base` and `pane` are the widths the
@@ -50,11 +72,22 @@ export class SplitRoot extends HStack {
     private onLeftMove: () => boolean,
     private onLeftPress: () => void,
     private onLayout: () => void,
+    private peerLeftCols: () => number = () => 0,
   ) {
     super([
       { component: base, grow: 0, shrink: 0, minSize: 0 },
       { component: sidebar, grow: 0, shrink: 0, minSize: 0 },
     ]);
+  }
+
+  getBase(): Component {
+    return this.base;
+  }
+
+  setBase(next: Component): void {
+    this.base = next;
+    const entries = Reflect.get(this, 'entries') as Array<{ component: Component }> | undefined;
+    if (entries?.[0]) entries[0].component = next;
   }
 
   private get leftWidth(): number {
@@ -89,7 +122,7 @@ export class SplitRoot extends HStack {
         }
         return undefined;
       }
-      if (event.type === 'press' && event.button === 'left') {
+      if (event.type === 'press' && event.button === 'left' && event.screenX >= this.peerLeftCols()) {
         this.onLeftPress();
         return undefined;
       }
@@ -99,17 +132,18 @@ export class SplitRoot extends HStack {
 }
 
 
-function findFocusable(root: Component): Component | null {
+function findFocusable(root: Component, exclude?: Component): Component | null {
+  if (exclude && root === exclude) return null;
   const getter = (root as unknown as Record<symbol, unknown>)[LAYOUT_NODE_SYMBOL];
   const node = typeof getter === 'function'
     ? (getter as () => { type?: string; component?: Component; entries?: { component: Component }[] })()
     : undefined;
   if (node) {
-    if (node.type === 'scroll' && node.component) return findFocusable(node.component);
+    if (node.type === 'scroll' && node.component) return findFocusable(node.component, exclude);
     if (Array.isArray(node.entries)) {
       // Walk in reverse so the editor (below the scroll view) is found first.
       for (let i = node.entries.length - 1; i >= 0; i--) {
-        const found = findFocusable(node.entries[i]!.component);
+        const found = findFocusable(node.entries[i]!.component, exclude);
         if (found) return found;
       }
     }
@@ -118,7 +152,7 @@ function findFocusable(root: Component): Component | null {
   const children = (root as { children?: Component[] }).children;
   if (Array.isArray(children)) {
     for (let i = children.length - 1; i >= 0; i--) {
-      const found = findFocusable(children[i]!);
+      const found = findFocusable(children[i]!, exclude);
       if (found) return found;
     }
   }
@@ -167,6 +201,8 @@ class SidebarController {
   private split?: { root: SplitRoot; base: Component; returnFocus: Component | null; geometry: SplitGeometry };
   private originalOpenUrl?: (url: string) => void;
   private originalResolveFakeCursors?: (lines: string[]) => string[];
+  private wrappedResolveFakeCursors?: (lines: string[]) => string[];
+  private disposed = false;
   private animTimer?: ReturnType<typeof setTimeout>;
   private settleTimer?: ReturnType<typeof setTimeout>;
   /** Frame timing: set when the split is laid out, read once the frame's lines are resolved. */
@@ -175,9 +211,60 @@ class SidebarController {
   /** Cost of the last frame that re-wrapped the main chat, and of the last one that did not. */
   private reflowMs = Number.POSITIVE_INFINITY;
   private frameMs = 0;
-  private dimmed?: { splitX: number; columns: number; rows: Map<string, string> };
+  private dimmed?: { leftCols: number; splitX: number; columns: number; rows: Map<string, string> };
   private cachedStatus?: { at: number; config: StatusLineConfig };
   private cachedBranch?: { at: number; cwd: string; branch: string | null };
+
+  private readonly peer: SidebarDockPeer = {
+    side: 'right',
+    visibleCols: () => this.split ? this.split.geometry.sidebar : 0,
+    reservedCols: () => {
+      if (!this.split || !this.sidebar) return 0;
+      if (this.sidebar.collapsed) return COLLAPSED_WIDTH;
+      const columns = this.tui.terminal.columns;
+      if (this.split.geometry.columns === columns) return Math.min(this.split.geometry.sidebar, columns - 1);
+      return Math.max(COLLAPSED_WIDTH + 1, Math.min(Math.floor(columns * 0.8), Math.round(columns * this.settings.width)));
+    },
+    baseWidth: () => this.split?.geometry.base ?? this.tui.terminal.columns,
+    isFocused: () => !!this.sidebar?.focused,
+    isOpen: () => this.isOpen,
+    sidebarComponent: () => this.sidebar,
+    splitRoot: () => this.split?.root,
+    getBase: () => this.split?.root.getBase(),
+    setBase: next => {
+      if (!this.split) return;
+      this.split.base = next;
+      this.split.root.setBase(next);
+      this.tui.requestRender();
+    },
+    onPeerChange: () => {
+      if (!this.split || !this.sidebar) return;
+      if (!this.sidebar.collapsed) {
+        const max = this.maxSidebarCols(this.tui.terminal.columns);
+        if (this.split.geometry.sidebar > max) {
+          this.cancelMotion();
+          this.applyCols(max);
+          return;
+        }
+      }
+      this.tui.requestRender();
+    },
+    clearHover: () => this.sidebar?.clearHover() ?? false,
+  };
+
+  private dock(): SidebarDockRegistry {
+    const holder = this.tui as unknown as Record<symbol, SidebarDockRegistry | undefined>;
+    let registry = holder[SIDEBAR_DOCK_SYMBOL];
+    if (!registry) {
+      registry = {};
+      holder[SIDEBAR_DOCK_SYMBOL] = registry;
+    }
+    return registry;
+  }
+
+  private leftPeer(): SidebarDockPeer | undefined {
+    return this.dock().left;
+  }
 
   constructor(
     private tui: Viewport,
@@ -234,28 +321,32 @@ class SidebarController {
     this.tui.openUrl = url => this.openLink(url);
   }
 
-  /** Dim the left main-chat pane whenever the sidebar is expanded and focused, and time each frame of the split. */
+  /** Dim the center main-chat pane whenever the sidebar is expanded and focused, and time each frame of the split. */
   hookDimming(): void {
     if (this.originalResolveFakeCursors || typeof this.tui.resolveFakeCursors !== 'function') return;
     const original = this.tui.resolveFakeCursors.bind(this.tui);
     this.originalResolveFakeCursors = this.tui.resolveFakeCursors;
-    this.tui.resolveFakeCursors = lines => {
+    const wrapper = (lines: string[]) => {
       const resolved = original(lines);
+      if (this.disposed) return resolved;
       const split = this.split, sidebar = this.sidebar;
       let out = resolved;
       if (split && sidebar && !sidebar.collapsed && sidebar.focused && layoutRoot(this.tui) === split.root) {
         const { columns, sidebar: sidebarCols } = split.geometry;
         const splitX = columns - sidebarCols;
+        const leftPeer = this.leftPeer();
+        const leftCols = leftPeer?.isOpen() ? Math.max(0, Math.min(splitX, leftPeer.visibleCols())) : 0;
         // Most rows repeat from the last frame, so reuse their dimmed form instead of re-slicing them.
-        const previous = this.dimmed?.splitX === splitX && this.dimmed.columns === columns ? this.dimmed.rows : undefined;
+        const previous = this.dimmed?.leftCols === leftCols && this.dimmed.splitX === splitX && this.dimmed.columns === columns
+          ? this.dimmed.rows : undefined;
         const rows = new Map<string, string>();
         out = resolved.map(line => {
           let dim = previous?.get(line) ?? rows.get(line);
-          if (dim === undefined) dim = dimLeftPane(line, splitX, columns);
+          if (dim === undefined) dim = dimSpan(line, leftCols, splitX, columns);
           rows.set(line, dim);
           return dim;
         });
-        this.dimmed = { splitX, columns, rows };
+        this.dimmed = { leftCols, splitX, columns, rows };
       } else {
         this.dimmed = undefined;
       }
@@ -269,6 +360,8 @@ class SidebarController {
       }
       return out;
     };
+    this.wrappedResolveFakeCursors = wrapper;
+    this.tui.resolveFakeCursors = wrapper;
   }
 
   private openLink(href: string, from?: string): void {
@@ -282,8 +375,18 @@ class SidebarController {
     void open().catch(() => false).then(opened => { if (!opened) fallback?.(href); });
   }
 
+  private maxSidebarCols(columns: number): number {
+    const leftReserved = this.leftPeer()?.reservedCols() ?? 0;
+    const byRatio = Math.floor(columns * 0.8);
+    const byPeer = leftReserved > 0 ? Math.max(COLLAPSED_WIDTH + 1, columns - leftReserved - MIN_CENTER_COLS) : columns - 1;
+    return Math.max(COLLAPSED_WIDTH + 1, Math.min(byRatio, byPeer, columns - 1));
+  }
+
   private targetCols(collapsed: boolean): number {
-    return collapsed ? COLLAPSED_WIDTH : Math.max(COLLAPSED_WIDTH + 1, Math.round(this.tui.terminal.columns * this.settings.width));
+    if (collapsed) return COLLAPSED_WIDTH;
+    const columns = this.tui.terminal.columns;
+    const wanted = Math.max(COLLAPSED_WIDTH + 1, Math.round(columns * this.settings.width));
+    return Math.min(wanted, this.maxSidebarCols(columns));
   }
 
   /** The resting geometry for a sidebar `cols` wide: both panes laid out at the widths they occupy. */
@@ -313,6 +416,7 @@ class SidebarController {
       () => sidebar.clearHover(),
       () => { if (!sidebar.collapsed && sidebar.focused) this.blur(); },
       () => { if (this.split) this.frame = { start: performance.now(), base: this.split.geometry.base }; },
+      () => this.leftPeer()?.visibleCols() ?? 0,
     );
     return { root, geometry };
   }
@@ -335,7 +439,9 @@ class SidebarController {
     if (!split || layoutRoot(this.tui) !== split.root) return;
     const g = split.geometry;
     if (g.columns === next.columns && g.sidebar === next.sidebar && g.base === next.base && g.pane === next.pane) return;
+    const notifyPeer = g.base !== next.base || g.sidebar !== next.sidebar;
     split.geometry = next;
+    if (notifyPeer) this.leftPeer()?.onPeerChange();
     this.tui.requestRender();
   }
 
@@ -411,8 +517,8 @@ class SidebarController {
     if (!split) return;
     this.cancelAnimation();
     const columns = this.tui.terminal.columns;
-    const min = Math.max(COLLAPSED_WIDTH + 1, Math.ceil(columns * 0.2));
-    const max = Math.max(min, Math.floor(columns * 0.8));
+    const max = this.maxSidebarCols(columns);
+    const min = Math.min(max, Math.max(COLLAPSED_WIDTH + 1, Math.ceil(columns * 0.2)));
     const cols = Math.max(min, Math.min(max, columns - screenX));
     this.settings.width = clampWidth(cols / columns);
     const live = this.reflowMs <= LIVE_REFLOW_MS || split.geometry.columns !== columns;
@@ -449,18 +555,22 @@ class SidebarController {
       dragEnd: () => this.dragEnd(),
       copy: text => { void Promise.resolve(agent.copyToClipboard?.(text)).catch(() => {}); },
       openUrl: url => this.openLink(url, sidebar.current instanceof FileTab ? sidebar.current.path : undefined),
+      onHover: () => { if (this.leftPeer()?.clearHover()) this.tui.requestRender(); },
       initialCollapsed,
     });
     this.sidebar = sidebar;
     const built = this.layout(base, sidebar);
     const focused = this.tui.getFocusedComponent?.() ?? null;
+    const leftSidebar = this.leftPeer()?.sidebarComponent();
     this.split = {
       root: built.root,
       base,
-      returnFocus: focused !== sidebar ? focused : null,
+      returnFocus: focused && focused !== sidebar && focused !== leftSidebar ? focused : null,
       geometry: built.geometry,
     };
+    this.dock().right = this.peer;
     this.tui.setLayoutRoot(this.split.root);
+    this.leftPeer()?.onPeerChange();
     this.tui.requestRender();
     return sidebar;
   }
@@ -468,13 +578,17 @@ class SidebarController {
   private focus(): void {
     if (!this.sidebar) return;
     const current = this.tui.getFocusedComponent?.() ?? null;
-    if (current && current !== this.sidebar && this.split) this.split.returnFocus = current;
+    const leftSidebar = this.leftPeer()?.sidebarComponent();
+    if (current && current !== this.sidebar && current !== leftSidebar && this.split) this.split.returnFocus = current;
     this.tui.setFocus(this.sidebar);
     this.tui.requestRender();
   }
 
   private blur(): void {
-    const target = this.split?.returnFocus ?? (this.split ? findFocusable(this.split.base) : null);
+    const leftSidebar = this.leftPeer()?.sidebarComponent();
+    const saved = this.split?.returnFocus;
+    const target = (saved && saved !== this.sidebar && saved !== leftSidebar ? saved : null)
+      ?? (this.split ? findFocusable(this.split.root.getBase(), leftSidebar) : null);
     if (target) this.tui.setFocus(target);
     else if (this.sidebar) this.sidebar.focused = false;
     this.tui.requestRender();
@@ -700,19 +814,32 @@ class SidebarController {
     const split = this.split, sidebar = this.sidebar;
     this.split = undefined;
     this.sidebar = undefined;
+    const dock = this.dock();
+    if (dock.right === this.peer) dock.right = undefined;
     if (!split || !sidebar) return;
-    if (layoutRoot(this.tui) === split.root) this.tui.setLayoutRoot(split.base);
-    if (split.returnFocus) this.tui.setFocus(split.returnFocus);
+    const currentBase = split.root.getBase();
+    if (layoutRoot(this.tui) === split.root) this.tui.setLayoutRoot(currentBase);
+    if (this.tui.getFocusedComponent?.() === sidebar || sidebar.focused) {
+      const leftSidebar = dock.left?.sidebarComponent();
+      const target = (split.returnFocus && split.returnFocus !== leftSidebar ? split.returnFocus : null)
+        ?? findFocusable(currentBase, leftSidebar);
+      if (target) this.tui.setFocus(target);
+    }
     sidebar.dispose();
+    dock.left?.onPeerChange();
     this.tui.requestRender();
   }
 
   dispose(): void {
+    this.disposed = true;
     this.teardown();
     if (this.originalOpenUrl) this.tui.openUrl = this.originalOpenUrl;
     this.originalOpenUrl = undefined;
-    if (this.originalResolveFakeCursors) this.tui.resolveFakeCursors = this.originalResolveFakeCursors;
+    if (this.originalResolveFakeCursors && this.tui.resolveFakeCursors === this.wrappedResolveFakeCursors) {
+      this.tui.resolveFakeCursors = this.originalResolveFakeCursors;
+    }
     this.originalResolveFakeCursors = undefined;
+    this.wrappedResolveFakeCursors = undefined;
   }
 }
 

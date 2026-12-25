@@ -13,7 +13,7 @@ import { clampWidth, loadSettings } from '../src/sidebar/settings.ts';
 import { archiveSideChat, createReadMainThreadTool, formatMainThread, listSideChats, SIDE_CHAT_ENTRY, sideChatDir, sideEntries,
   type MainSendMode } from '../src/sidebar/side-chat.ts';
 import { COLLAPSED_WIDTH, Sidebar, type SidebarOptions } from '../src/sidebar/sidebar.ts';
-import { dimLeftPane, dimLine, paintActivePill, paintBg } from '../src/sidebar/style.ts';
+import { dimLeftPane, dimLine, dimSpan, paintActivePill, paintBg } from '../src/sidebar/style.ts';
 import type { SidebarTab } from '../src/sidebar/tab.ts';
 
 initTheme('dark', false);
@@ -596,4 +596,41 @@ test('the split root moves only the sidebar edge: the main chat keeps its layout
   geometry = { columns: 20, sidebar: 6, base: 10, pane: 6 };
   expect(frame()[0]).toBe('a'.repeat(10) + ' '.repeat(4) + '│' + 'b'.repeat(5));
   expect(new Set(widths)).toEqual(new Set([17, 10]));
+});
+
+test('dimSpan dims only the center span and SplitRoot supports swapping its base for a left sidebar peer', async () => {
+  const line = 'LLLLCCCCCCRRRR';
+  const dimmed = dimSpan(line, 4, 10, 14);
+  expect(stripTerminalSequences(dimmed)).toBe(line);
+  expect(dimmed).toContain('LLLL\x1b[0m\x1b[2mCCCCCC\x1b[22m\x1b[0mRRRR');
+  expect(dimSpan(line, 0, 10, 14)).toBe(dimLeftPane(line, 10, 14));
+
+  const { SplitRoot } = await import('../src/sidebar/index.ts');
+  const { renderLayoutFrame } = await import('@earendil-works/pi-tui/dist/layout.js' as string) as {
+    renderLayoutFrame: (root: unknown, width: number, height: number, requestRender: () => void) => { lines: string[] };
+  };
+  const chat = { render: (w: number) => ['C'.repeat(w)], invalidate() {} };
+  const nested = { render: (w: number) => ['L'.repeat(4) + 'C'.repeat(Math.max(0, w - 4))], invalidate() {} };
+  const pane = { render: (w: number) => ['│' + 'R'.repeat(w - 1)], invalidate() {} };
+  let leftPressed = 0;
+  const root = new SplitRoot(
+    chat as never,
+    pane as never,
+    () => ({ columns: 20, sidebar: 6, base: 14, pane: 6 }),
+    () => false,
+    () => { leftPressed++; },
+    () => {},
+    () => 4,
+  );
+  expect(root.getBase()).toBe(chat);
+  root.setBase(nested as never);
+  expect(root.getBase()).toBe(nested);
+  const rendered = plain(renderLayoutFrame(root, 20, 1, () => {}).lines)[0]!;
+  expect(rendered).toBe('LLLL' + 'C'.repeat(10) + '│' + 'R'.repeat(5));
+  // Click inside the left sidebar area (screenX < 4) does not blur right sidebar via center-click handler.
+  root.handleMouse(mouse('press', 2, 0, 2));
+  expect(leftPressed).toBe(0);
+  // Click inside the center chat area (4 <= screenX < 14) blurs right sidebar.
+  root.handleMouse(mouse('press', 6, 0, 6));
+  expect(leftPressed).toBe(1);
 });

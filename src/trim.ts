@@ -205,9 +205,26 @@ export async function trimSession(ctx: ExtensionCommandContext, id: string, mode
     restored ? 'Your message is back in the editor.' : '', saved ? `Backup: ${saved}` : ''].filter(Boolean).join(' ');
 }
 
+const ACTIVE_TRIM_OWNER = Symbol.for('pi-qol.trim.activeOwner');
+
 export default function trim(pi: ExtensionAPI): void {
-  pi.on('session_start', () => { setTreeKeyHook(trimKey(pi)); });
-  pi.on('session_shutdown', () => { setTreeKeyHook(undefined); });
+  const owner = Symbol('trim');
+  let installed = false;
+  pi.on('session_start', (_event, ctx) => {
+    if (ctx && (!ctx.hasUI || ctx.mode !== 'tui')) return;
+    installed = true;
+    (globalThis as Record<symbol, unknown>)[ACTIVE_TRIM_OWNER] = owner;
+    setTreeKeyHook(trimKey(pi));
+  });
+  pi.on('session_shutdown', () => {
+    if (!installed) return;
+    installed = false;
+    const globals = globalThis as Record<symbol, unknown>;
+    if (globals[ACTIVE_TRIM_OWNER] === owner) {
+      delete globals[ACTIVE_TRIM_OWNER];
+      setTreeKeyHook(undefined);
+    }
+  });
   pi.registerCommand('trim', {
     description: 'Cut at a tree point (Alt+T in /tree)',
     handler: async (args, ctx) => {

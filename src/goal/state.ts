@@ -8,6 +8,7 @@ interface Continuation {
 export interface GoalRunState {
   clock?: number;
   requestGoalId?: string;
+  lastInstructions?: string;
   hadTool: boolean;
   noToolTurns: number;
   automatic: boolean;

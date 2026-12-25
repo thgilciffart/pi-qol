@@ -77,7 +77,7 @@ The task list is saved in `pi-qol-tasks` session entries and restored on session
 
 When every task is `completed`, the list clears automatically at the end of the turn (`agent_end` / `agent_settled`), matching Claude Code. If any task is still `pending` or `in_progress`, the list stays across turns and session reloads.
 
-While tasks exist, a hidden context reminder with the current ids, statuses, subjects, and open blockers is prepended on every request, so compaction cannot make the agent lose track of open tasks. With no tasks, the reminder is omitted.
+When the list is empty, Pi appends a hidden tracking hint to the user request. Tool results record task changes without rewriting earlier messages, so providers can reuse the cached conversation prefix. After compaction or branch restoration, Pi supplies a fresh snapshot of any remaining tasks and open blockers.
 
 ## RPC and host integration
 

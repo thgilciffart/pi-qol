@@ -46,7 +46,7 @@ The editor border shows the goal state, for example:
 
 Pausing or clearing does not undo what tools already did.
 
-Automatic compaction keeps the goal running. A cancelled compaction pauses it, and a failed one blocks it.
+Pi appends hidden goal instructions when the objective, status or budget changes. Usage counters stay out of those instructions to preserve prompt caching. Automatic compaction restores the current instructions and keeps the goal running. A cancelled compaction pauses it, and a failed one blocks it.
 
 ## Model tools
 

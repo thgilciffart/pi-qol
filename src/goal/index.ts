@@ -10,6 +10,7 @@ import { initialRunState } from './state.ts';
 import { completions, errorMessage } from '../shared.ts';
 
 export const GOAL_ENTRY = 'pi-qol-goal';
+const GOAL_SNAPSHOT = 'pi-qol-goal-snapshot';
 const CONTINUATION = 'pi-qol-goal-continuation';
 const MAX_NO_TOOL_TURNS = 3;
 /** Port of Codex goals. docs/goals.md pins the upstream sources. */
@@ -260,12 +261,28 @@ export default function goals(pi: ExtensionAPI): void {
     presentation.dispose(ctx);
     if (ctx.hasUI) ctx.ui.setStatus(GOAL_ENTRY, undefined);
   });
+  // Usage counters change on every request. Only publish changes to model-facing instructions.
+  function snapshot() {
+    if (!run.hasGoalHistory) return;
+    const content = goal ? goalInstructions(goal) : 'This session has no active goal. Do not infer a goal from ordinary tasks.';
+    if (content === run.lastInstructions) return;
+    run.lastInstructions = content;
+    return { customType: GOAL_SNAPSHOT, display: false, content };
+  }
+
   pi.on('before_agent_start', (event) => {
     cancelContinuation();
     run.automatic = event.messageType === 'custom' && event.message.customType === CONTINUATION;
     if (!run.automatic) run.noToolTurns = 0;
     run.userResumeAllowed = event.messageType === 'user';
     run.pursuing = goal?.status === 'active';
+    const message = snapshot();
+    if (message) return { message };
+  });
+  // Wait for all tool results so a status change never splits a call/result pair.
+  pi.on('turn_end', () => {
+    const message = snapshot();
+    if (message) pi.sendMessage(message, { triggerTurn: false });
   });
   pi.on('input', (event) => {
     if (event.source !== 'extension') {
@@ -273,17 +290,14 @@ export default function goals(pi: ExtensionAPI): void {
       run.noToolTurns = 0;
     }
   });
-  // Prepend the goal on every request so compaction cannot drop it. Older sessions stored full reminders.
+  // Older sessions stored full reminders inside continuation requests.
   pi.on('context', (event) => {
     if (!run.hasGoalHistory) return;
     const messages = event.messages
       .filter(message => message.role !== 'custom' || message.customType !== GOAL_ENTRY)
       .map(message => message.role === 'custom' && message.customType === CONTINUATION
         ? { ...message, content: message.content === RECOVERY_REQUEST ? RECOVERY_REQUEST : CONTINUE_REQUEST } : message);
-    return { messages: [{
-      role: 'custom' as const, customType: GOAL_ENTRY, display: false, timestamp: 0,
-      content: goal ? goalInstructions(goal) : 'This session has no active goal. Do not infer a goal from ordinary tasks.',
-    }, ...messages] };
+    return { messages };
   });
   pi.on('agent_start', (_event, ctx) => {
     run.hadTool = false;
@@ -313,6 +327,9 @@ export default function goals(pi: ExtensionAPI): void {
   });
   pi.on('session_compact', (_event, ctx) => {
     run.compacting = false;
+    run.lastInstructions = undefined;
+    const message = snapshot();
+    if (message) pi.sendMessage(message, { triggerTurn: false });
     // Pi clears its compaction flag after this event, so the continuation waits one tick.
     scheduleContinuation(ctx);
     refresh(ctx);

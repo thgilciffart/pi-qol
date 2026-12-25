@@ -706,6 +706,7 @@ function extensionHarness(options: { hasUI?: boolean; mode?: string; branch?: un
     on: (event: string, handler: any) => {
       handlers.set(event, [...(handlers.get(event) ?? []), handler]);
     },
+    sendMessage: (message: any, options: any) => entries.push({ type: 'custom_message', ...message, options }),
     appendEntry: (customType: string, data: unknown) => {
       entries.push({ type: 'custom', customType, data: structuredClone(data) });
     },
@@ -795,24 +796,22 @@ describe('tasks extension', () => {
     expect(h.commands.get('tasks').getArgumentCompletions('sh')).toEqual([{ value: 'show', label: 'show' }]);
   });
 
-  test('adds a transient task prompt only after a fresh request with both tracking tools', async () => {
+  test('appends the tracking prompt to user turns with both tools, never rewrites history', async () => {
     const h = extensionHarness();
-    const user = { role: 'user', content: 'Audit this' };
-    const messages = [user];
     const options = { customPrompt: 'custom', selectedTools: [...h.tools.keys()], hiddenTools: [] };
-    await h.emit('before_agent_start', { systemPromptOptions: options });
-    const result = await h.emit('context', { messages });
-    expect(result.messages).toEqual([user, expect.objectContaining({
-      role: 'custom', display: false, content: TASK_TRACKING_PROMPT,
-    })]);
-    expect(messages).toEqual([user]);
-    expect(await h.emit('context', result)).toBeUndefined();
-    expect(await h.emit('context', { messages: [user, { role: 'toolResult' }] })).toBeUndefined();
-
+    const start = { messageType: 'user', systemPromptOptions: options };
+    expect(await h.emit('before_agent_start', start)).toEqual({
+      message: { customType: TASKS_ENTRY, display: false, content: TASK_TRACKING_PROMPT },
+    });
+    expect(await h.emit('before_agent_start', { ...start, messageType: 'custom' })).toBeUndefined();
     for (const overrides of [{ selectedTools: ['task_create'] }, { hiddenTools: ['task_create'] }]) {
-      await h.emit('before_agent_start', { systemPromptOptions: { ...options, ...overrides } });
-      expect(await h.emit('context', { messages })).toBeUndefined();
+      expect(await h.emit('before_agent_start', { ...start, systemPromptOptions: { ...options, ...overrides } })).toBeUndefined();
     }
+    await h.callTool('task_create', { subject: 'Audit' });
+    await h.callTool('task_update', { taskId: '1', status: 'in_progress' });
+    expect(await h.emit('before_agent_start', start)).toBeUndefined();
+    expect(h.entries.some(e => e.type === 'custom_message')).toBe(false);
+    expect(h.handlers.has('context')).toBe(false);
   });
 
   test('tool calls mutate state, persist entries, and update the widget without touching the status line', async () => {
@@ -913,31 +912,31 @@ describe('tasks extension', () => {
     expect(h.latestState()!.tasks).toEqual([]);
   });
 
-  test('injects hidden task context only while tasks exist and removes old reminders', async () => {
+  test('restores one hidden snapshot per branch or compaction and records manual clearing', async () => {
     const h = extensionHarness();
-    await h.emit('session_start');
-    const userMessage = { role: 'user', content: 'Hello' };
-    expect(await h.emit('context', { messages: [userMessage] })).toBeUndefined();
-
+    const start = { messageType: 'user', systemPromptOptions: { selectedTools: [...h.tools.keys()], hiddenTools: [] } };
     await h.callTool('task_create', { subject: 'First' });
     await h.callTool('task_create', { subject: 'Second' });
     await h.callTool('task_update', { taskId: '2', addBlockedBy: ['1'] });
-    const result = await h.emit('context', {
-      messages: [
-        { role: 'custom', customType: TASKS_ENTRY, display: false, content: 'old reminder' },
-        userMessage,
-      ],
-    }) as { messages: Array<Record<string, unknown>> };
-    expect(result.messages).toHaveLength(2);
-    expect(result.messages[0]!.role).toBe('custom');
-    expect(result.messages[0]!.customType).toBe(TASKS_ENTRY);
-    expect(result.messages[0]!.display).toBe(false);
-    expect(result.messages[0]!.content).toContain('#1 [pending] First');
-    expect(result.messages[0]!.content).toContain('#2 [pending] Second · blocked by #1');
-    expect(result.messages[1]).toBe(userMessage);
-
+    for (const event of ['session_start', 'session_tree']) {
+      await h.emit(event);
+      const { message } = await h.emit('before_agent_start', start);
+      expect(message.display).toBe(false);
+      expect(message.content).toContain('#2 [pending] Second · blocked by #1');
+      expect(await h.emit('before_agent_start', start)).toBeUndefined();
+    }
+    await h.callTool('task_update', { taskId: '1', status: 'completed' });
+    await h.emit('session_compact');
+    const snapshot = h.entries.at(-1);
+    expect(snapshot).toMatchObject({ type: 'custom_message', display: false, options: { triggerTurn: false } });
+    expect(snapshot.content).toContain('#1 [completed] First');
+    expect(snapshot.content).not.toContain('blocked by #1');
     await h.runCommand('clear');
-    expect(await h.emit('context', { messages: [userMessage] })).toBeUndefined();
+    expect(h.entries.at(-1).content).toContain('cleared');
+    const count = h.entries.length;
+    await h.emit('session_compact');
+    expect(h.entries).toHaveLength(count);
+    expect(snapshot.content).toContain('Second');
   });
 
   test('Alt+T toggles visibility and /tasks handles show, hide, list, clear, and errors without touching status line', async () => {

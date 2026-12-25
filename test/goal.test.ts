@@ -39,8 +39,9 @@ function harness(manager = SessionManager.inMemory()) {
   const state = async (): Promise<Goal | null> => (await tool('get_goal')).details.goal;
   async function begin(automatic = false, prompt = 'continue') {
     idle = false;
-    await emit('before_agent_start', automatic ? { messageType: 'custom', message: sent.at(-1) } : { messageType: 'user', prompt });
+    const result = await emit('before_agent_start', automatic ? { messageType: 'custom', message: sent.at(-1) } : { messageType: 'user', prompt });
     await emit('agent_start');
+    return result?.message;
   }
   async function settle(options: any = {}) {
     return emit('agent_before_settle', {
@@ -277,7 +278,7 @@ describe('/goal', () => {
   test('fully settles before continuing and preserves other extensions boundary entries', async () => {
     const h = harness();
     await h.run('Fix it');
-    await h.begin();
+    expect((await h.begin()).content).toContain('Fix it');
     await h.emit('tool_execution_end');
     const prior = { type: 'custom', customType: 'another-extension', data: 123 };
     const entries = [prior];
@@ -286,7 +287,6 @@ describe('/goal', () => {
     expect(h.sent).toHaveLength(1);
     await h.handoff();
     expect(h.sent.at(-1).customType).toBe('pi-qol-goal-continuation');
-    expect((await h.emit('context', { messages: [] })).messages[0].content).toContain('Fix it');
     await h.begin(true);
     expect((await h.state())?.turns).toBe(2);
     expect(await h.settle()).toBeUndefined();
@@ -395,12 +395,13 @@ describe('/goal', () => {
     expect(await h.emit('context', { messages: [] })).toBeUndefined();
     await h.run('Original');
     await h.run('edit Revised');
-    const context = await h.emit('context', { messages: [{ role: 'user', content: 'compacted' }] });
-    expect(context.messages).toHaveLength(2);
-    expect(context.messages[0].content).toContain('Revised');
-    expect(context.messages[0].content).not.toContain('Original');
+    const current = await h.begin();
+    expect(current.content).toContain('Revised');
+    expect(current.content).not.toContain('Original');
+    await h.emit('session_compact');
+    expect(h.sent.at(-1)).toMatchObject({ ...current, options: { triggerTurn: false } });
     await h.run('clear');
-    expect((await h.emit('context', { messages: [] })).messages[0].content).toContain('no active goal');
+    expect((await h.begin()).content).toContain('no active goal');
   });
 
   test('goal instructions preserve objective and safety rules', () => {
@@ -419,17 +420,26 @@ describe('/goal', () => {
   test('goal context stays stable as usage grows and leaves the latest tool result last', async () => {
     const h = harness();
     await h.run('--tokens 100 Fix it');
-    await h.begin();
+    const snapshot = await h.begin();
     const latest = { role: 'toolResult', toolCallId: 'read', toolName: 'read', content: [{ type: 'text', text: 'new evidence' }] };
-    const messages = [{ role: 'user', content: 'Fix it' }, latest];
+    const messages = [{ role: 'user', content: 'Fix it' }, { role: 'custom', ...snapshot }, latest];
     const before = await h.emit('context', { messages });
     await h.usage();
     const after = await h.emit('context', { messages });
     expect((await h.state())?.tokensUsed).toBe(18);
     expect(after.messages).toEqual(before.messages);
     expect(after.messages.at(-1)).toEqual(latest);
-    expect(after.messages[0].content).toContain('Fix it');
-    expect(after.messages.filter((message: any) => message.customType === GOAL_ENTRY)).toHaveLength(1);
+    expect(after.messages).toEqual(messages);
+    expect(snapshot.content).toContain('Fix it');
+    const count = h.sent.length;
+    await h.emit('turn_end');
+    expect(h.sent).toHaveLength(count);
+    await h.tool('update_goal', { status: 'complete' });
+    await h.emit('turn_end');
+    expect(h.sent.at(-1).content).toContain('goal is complete');
+    expect(snapshot.content).toContain('goal is active');
+    await h.emit('turn_end');
+    expect(h.sent).toHaveLength(count + 1);
   });
 
   test('legacy full reminders are shortened in model context without changing session history', async () => {
@@ -441,7 +451,7 @@ describe('/goal', () => {
     const context = await h.emit('context', { messages: [legacy, latest] });
     expect(JSON.stringify(context.messages)).not.toContain('obsolete goal');
     expect(JSON.stringify(context.messages)).not.toContain('12345');
-    expect(context.messages[0].content).toContain('Revised goal');
+    expect((await h.begin()).content).toContain('Revised goal');
     expect(context.messages.at(-1)).toEqual(latest);
     expect(legacy.content).toContain('obsolete goal');
   });

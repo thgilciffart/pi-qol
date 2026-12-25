@@ -19,7 +19,7 @@ export const TASK_GET_SNIPPET = 'Read one task by id.';
 export const TASK_LIST_SNIPPET = 'List tasks with status and open blockers.';
 
 export const TASK_TRACKING_PROMPT =
-  '<task_tracking>Your FIRST action must be task_create unless the user requests fewer than 3 distinct outcomes and no task list. Count each question, lookup or check separately. Create one task per outcome. For each: task_update in_progress → work → task_update completed.</task_tracking>';
+  '<task_tracking>Your FIRST action must be task_create unless the user requests fewer than 3 distinct outcomes and no task list. Count each question, lookup or check separately. Create one task per outcome. For each: task_update in_progress → work → task_update completed. Completed lists clear at turn end. Never start blocked tasks.</task_tracking>';
 
 /** Hidden context reminder injected only while tasks exist. */
 export function tasksContext(state: TaskState): string {

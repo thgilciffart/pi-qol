@@ -1,6 +1,5 @@
 import type {
   AgentToolResult,
-  ContextEventResult,
   ExtensionAPI,
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
@@ -77,7 +76,7 @@ function taskResult(text: string, details: TaskToolDetails): AgentToolResult<Tas
 
 export default function tasks(pi: ExtensionAPI): void {
   let state: TaskState = clearTasks();
-  let canTrack = false;
+  let needsSnapshot = false;
   let visible = true;
   let widgetShown = false;
   let widgetTui: TUI | undefined;
@@ -243,6 +242,7 @@ export default function tasks(pi: ExtensionAPI): void {
       .getBranch()
       .findLast(item => item.type === 'custom' && item.customType === TASKS_ENTRY);
     state = entry?.type === 'custom' ? readTaskState(entry.data) : clearTasks();
+    needsSnapshot = state.tasks.length > 0;
     widgetShown = false;
     widgetTui = undefined;
     refreshUI(ctx);
@@ -273,6 +273,8 @@ export default function tasks(pi: ExtensionAPI): void {
             const hadTasks = state.tasks.length > 0;
             state = clearTasks();
             persist();
+            needsSnapshot = false;
+            if (hadTasks) pi.sendMessage(taskMessage('The user cleared the task list.'), { triggerTurn: false });
             refreshUI(ctx);
             ctx.ui.notify(hadTasks ? 'Tasks cleared.' : 'No tasks.', 'info');
             break;
@@ -417,9 +419,24 @@ export default function tasks(pi: ExtensionAPI): void {
     renderResult: (result, _options, theme) => renderTaskToolResult(result, theme),
   });
 
-  pi.on('before_agent_start', ({ systemPromptOptions: options }) => {
+  function taskMessage(content: string) {
+    return { customType: TASKS_ENTRY, display: false, content };
+  }
+
+  // Pi keeps these messages in the transcript. Later tool results extend the same prefix.
+  pi.on('before_agent_start', ({ messageType, systemPromptOptions: options }) => {
     const active = (name: string) => options.selectedTools.includes(name) && !options.hiddenTools.includes(name);
-    canTrack = active('task_create') && active('task_update');
+    if (!active('task_create') || !active('task_update')) return;
+    if (needsSnapshot && state.tasks.length) {
+      needsSnapshot = false;
+      return { message: taskMessage(tasksContext(state)) };
+    }
+    if (messageType === 'user' && !state.tasks.length) return { message: taskMessage(TASK_TRACKING_PROMPT) };
+  });
+
+  pi.on('session_compact', () => {
+    needsSnapshot = false;
+    if (state.tasks.length) pi.sendMessage(taskMessage(tasksContext(state)), { triggerTurn: false });
   });
 
   pi.on('session_start', (_event, ctx) => restore(ctx));
@@ -431,31 +448,6 @@ export default function tasks(pi: ExtensionAPI): void {
     if (!ctx.hasUI) return;
     setWorkingSuppressed(ctx, false);
     ctx.ui.setWidget(TASKS_WIDGET_KEY, undefined);
-  });
-
-  pi.on('context', (event): ContextEventResult | undefined => {
-    // Put the policy beside a fresh request, never after a tool result or in persisted history.
-    if (state.tasks.length === 0) {
-      if (!canTrack || event.messages.at(-1)?.role !== 'user') return undefined;
-      return { messages: [...event.messages, {
-        role: 'custom', customType: TASKS_ENTRY, display: false, timestamp: 0, content: TASK_TRACKING_PROMPT,
-      }] };
-    }
-    const messages = event.messages.filter(
-      message => message.role !== 'custom' || message.customType !== TASKS_ENTRY,
-    );
-    return {
-      messages: [
-        {
-          role: 'custom',
-          customType: TASKS_ENTRY,
-          display: false,
-          timestamp: 0,
-          content: tasksContext(state),
-        },
-        ...messages,
-      ],
-    };
   });
 
   pi.on('agent_start', (_event, ctx) => {

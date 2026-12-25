@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
+import tasks from '../src/tasks/index.ts';
 import goals, { GOAL_ENTRY } from '../src/goal.ts';
 
 function deferred<T = void>() {
@@ -60,7 +61,7 @@ async function runtimeFixture(cancel = false) {
   };
   const settingsManager = SettingsManager.inMemory({ compaction: { enabled: false, keepRecentTokens: 1, reserveTokens: 10 }, retry: { enabled: false } });
   const resourceLoader = new DefaultResourceLoader({ cwd: dir, agentDir: dir, settingsManager,
-    extensionFactories: [goals, externalCompactor], noExtensions: true, noSkills: true,
+    extensionFactories: [goals, tasks, externalCompactor], noExtensions: true, noSkills: true,
     noPromptTemplates: true, noThemes: true, noContextFiles: true });
   await resourceLoader.reload();
   const modelRuntime = await ModelRuntime.create({ authPath: join(dir, 'auth.json'), modelsPath: null, refreshOnCreate: false });
@@ -78,11 +79,13 @@ async function runtimeFixture(cancel = false) {
     expect(summaryPending).toBe(false);
     if (request > 4) throw new Error('Unexpected continuation after the goal should finish');
     const content = request === 1
-      ? [{ type: 'toolCall', id: 'create', name: 'create_goal', arguments: { objective: 'Finish the compaction fixture task' } }]
+      ? [{ type: 'toolCall', id: 'create', name: 'create_goal', arguments: { objective: 'Finish the compaction fixture task' } },
+         { type: 'toolCall', id: 'task', name: 'task_create', arguments: { subject: 'Check the fixture' } }]
       : request === 2
         ? [{ type: 'text', text: 'Verified result. More work remains. '.repeat(100) }]
         : request === 3
-          ? [{ type: 'toolCall', id: 'complete', name: 'update_goal', arguments: { status: 'complete' } }]
+          ? [{ type: 'toolCall', id: 'complete', name: 'update_goal', arguments: { status: 'complete' } },
+             { type: 'toolCall', id: 'done', name: 'task_update', arguments: { taskId: '1', status: 'completed' } }]
           : [{ type: 'text', text: 'All fixture requirements are now verified.' }];
     const message: any = { role: 'assistant', content, api: model.api, provider: model.provider, model: model.id,
       usage: { input: 2000, output: 100, cacheRead: 0, cacheWrite: 0, totalTokens: 2100,
@@ -118,6 +121,12 @@ describe('goal continuation and external compaction', () => {
       expect(h.manager.getBranch().some(entry => entry.type === 'compaction')).toBe(true);
       expect(JSON.stringify(h.requests[2])).toContain('COMPACTION_FIXTURE');
       expect(JSON.stringify(h.requests[2])).toContain('Finish the compaction fixture task');
+      expect(JSON.stringify(h.requests[2])).toContain('#1 [pending] Check the fixture');
+      for (const index of [0, 2]) {
+        const previous = h.requests[index].messages;
+        expect(h.requests[index + 1].messages.slice(0, previous.length)).toEqual(previous);
+      }
+      expect(JSON.stringify(h.requests[3])).toContain('goal is complete');
       expect(h.events.indexOf('external:summary-start')).toBeLessThan(h.events.indexOf('provider:3'));
       expect(h.events.indexOf('external:compaction-complete')).toBeLessThan(h.events.indexOf('provider:3'));
       expect(h.state().status).toBe('complete');

@@ -33,7 +33,7 @@ import {
   parseTasksCommand,
   tasksCompletions,
 } from '../src/tasks/commands.ts';
-import { TASK_TRACKING_PROMPT, tasksContext } from '../src/tasks/prompts.ts';
+import { TASK_TRACKING_PROMPT, TASK_UPDATE_DESCRIPTION, tasksContext } from '../src/tasks/prompts.ts';
 import { TaskToolDetailsSchema } from '../src/tasks/schema.ts';
 import {
   MAX_VISIBLE_TASKS,
@@ -371,10 +371,11 @@ describe('/tasks command parsing and formatting', () => {
 
   test('context reminder and guidelines preserve core task rules', () => {
     expect(tasksContext(buildTasks([{ subject: 'A' }]))).toContain('in_progress before starting');
-    expect(TASK_TRACKING_PROMPT).toContain('long-running');
     expect(TASK_TRACKING_PROMPT).toContain('task list');
+    expect(TASK_TRACKING_PROMPT).toContain('Skip Q&A, searches');
     expect(TASK_TRACKING_PROMPT).toContain('in_progress');
-    expect(TASK_TRACKING_PROMPT).toContain('Never start blocked tasks');
+    expect(TASK_UPDATE_DESCRIPTION).toContain('Never start blocked tasks');
+    expect(TASK_UPDATE_DESCRIPTION).toContain('clear at turn end');
     const reminder = tasksContext(buildTasks([{ subject: 'A' }]));
     expect(reminder).toContain('Never start a blocked task');
     expect(reminder).toContain('clears automatically');

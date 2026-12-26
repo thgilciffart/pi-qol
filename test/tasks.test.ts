@@ -371,8 +371,10 @@ describe('/tasks command parsing and formatting', () => {
 
   test('context reminder and guidelines preserve core task rules', () => {
     expect(tasksContext(buildTasks([{ subject: 'A' }]))).toContain('in_progress before starting');
-    expect(TASK_TRACKING_PROMPT).toContain('fewer than 3');
+    expect(TASK_TRACKING_PROMPT).toContain('long-running');
     expect(TASK_TRACKING_PROMPT).toContain('task list');
+    expect(TASK_TRACKING_PROMPT).toContain('in_progress');
+    expect(TASK_TRACKING_PROMPT).toContain('Never start blocked tasks');
     const reminder = tasksContext(buildTasks([{ subject: 'A' }]));
     expect(reminder).toContain('Never start a blocked task');
     expect(reminder).toContain('clears automatically');

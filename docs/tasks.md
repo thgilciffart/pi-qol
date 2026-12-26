@@ -2,7 +2,7 @@
 
 Tasks are a Claude Code–style checklist for the current session. The agent creates and updates tasks with tools, and Pi shows the open list above the editor.
 
-Use tasks for multi-step work (3 or more steps) or when you ask for a task list. Skip them for trivial single-step questions.
+Use tasks for genuinely long-running, complex, multi-phase work (such as multi-file features, refactors, migrations, or audit-and-fix workflows) or when you explicitly ask for a task list. Skip them for Q&A, searches, reading/comparing files, quick checks, test runs, and small 1–2 file edits.
 
 ## Commands and keys
 
